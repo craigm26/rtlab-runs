@@ -21,6 +21,18 @@ Open a link, press play on each step, download the file, then attach it to a
 [submission](https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml). The notebook asks for no
 password, token or Drive access and sends nothing on its own.
 
+**From a terminal, or as an AI agent acting for you.** Sign in once to the official Colab CLI
+(`pip install google-colab-cli`, then `colab usage`) and to `gh`, then:
+
+    python3 donate.py mgb2-grid-40 --submit --name "your board name"
+
+It runs the job on your own compute units through the same quota guard the lab uses (it never takes your
+balance below 10 units, never spends more than 1 unit on a job or 2 in a day, and a timer on the VM releases it
+even if your machine or the network dies), judges the result on your machine, and opens a pull request that adds
+exactly two files: `runs/<job>/<file>.tgz` and `runs/<job>/<file>.json`. Without `--submit` it keeps the file.
+You can also open that pull request by hand; the `.json` is
+`{"donor": "", "ran_in_own_account": true, "license": "CC-BY-4.0"}`.
+
 ## How a result is trusted
 
 1. **Recheck.** `judge.py` rebuilds every input from the job file and requires the donor's inputs to match byte for byte.
@@ -30,9 +42,9 @@ password, token or Drive access and sends nothing on its own.
    agrees within the job's declared limit (0.002 in every row). A copy of someone else's file is rejected.
 3. **Declared first.** Each question and its pass limit are fixed in the job file before anyone runs it.
 
-**After you submit.** `intake.py` downloads the attached file with a size cap, runs the judge on it, files it under
+**After you submit.** `intake.py` downloads the attached file (or the pull request's two files, by commit) with a size cap, runs the judge on it, files it under
 `runs/<job>/` with the name you gave (or *anonymous*) and your GitHub login as the identity, rebuilds `board.json`, and
-replies on your issue with the verdict. Your login is what makes your run independent: two runs from one account never
+replies with the verdict. A pull request is closed, not merged, because the file is filed under its own name. Your login is what makes your run independent: two runs from one account never
 confirm each other, and the lab's own runs count as one identity.
 
 What *confirmed* means: a second, independent donor ran the same recipe and got the same numbers (every coupling within 0.002). It does not mean the recipe is the

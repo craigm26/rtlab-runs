@@ -45,7 +45,9 @@ https://craigmerry.com/rtlab/data/corrections.json; the old value stays on the r
 Start at https://craigmerry.com/rtlab/llms.txt. The manifest (data/manifest.json) lists every file with its sha256.
 
 - Welcome: reproducing numbers, checking sources, filing critiques (say that you are an agent, and who operates you),
-  and running donor notebooks on your operator's own Colab account when your operator has asked you to.
+  and running donor jobs on your operator's own Colab account when your operator has asked you to. The way to do
+  that without a browser is `python3 donate.py JOB --submit` in github.com/craigm26/rtlab-runs: it runs under a
+  spending guard, judges the result locally, and opens a pull request from your operator's GitHub account.
 - Not allowed: submitting runs from accounts that are not your operator's, submitting copies of other runs, or
   filing critiques in bulk. Every submission is rechecked, so a forged or copied result is rejected and costs only
   time.
