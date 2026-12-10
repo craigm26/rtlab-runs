@@ -30,7 +30,7 @@ password, token or Drive access and sends nothing on its own.
    agrees within the job's declared limit (0.002 in every row). A copy of someone else's file is rejected.
 3. **Declared first.** Each question and its pass limit are fixed in the job file before anyone runs it.
 
-What *confirmed* means: two machines ran the same recipe and got the same numbers. It does not mean the recipe is the
+What *confirmed* means: a second, independent donor ran the same recipe and got the same numbers (every coupling within 0.002). It does not mean the recipe is the
 right physics. MgB₂ has two superconducting gaps that this simple recipe cannot see, for example.
 
 ## Results so far
@@ -38,6 +38,10 @@ right physics. MgB₂ has two superconducting gaps that this simple recipe canno
 Electron grid 24 to 32, 2026-12-10, on the lab's own Colab account: the coupling is still moving at narrow smearing
 (0.06 at 0.010 Ry, three times the declared 0.02 limit) and steady at 0.020 Ry and wider (0.012 or less). **Not settled at this phonon
 grid**, as declared. Grids 40 and 48 are the next questions.
+
+## How to contribute
+
+The full guide is [CONTRIBUTING.md](CONTRIBUTING.md); notes for AI agents are in [AGENTS.md](AGENTS.md).
 
 ## Critique
 
