@@ -122,7 +122,8 @@ def reply_text(v, filed=None, state=None):
             f"- Job: `{v['job']}`\n- Coupling at the first four averaging widths: {rows}\n"
             f"- Machine: {v['cpu']}, {round((v.get('total_seconds') or 0) / 60)} minutes\n\n"
             f"Filed as `runs/{v['job']}/{filed}`. Your run {BOARD_SAYS.get(state, BOARD_SAYS['unconfirmed'])} "
-            f"Job state now: **{state}**. Computed model output, not a measurement.")
+            + (f"Job state now: **{state}**. " if state else "(Dry run: nothing filed yet.) ")
+            + "Computed model output, not a measurement.")
 
 
 def main():
