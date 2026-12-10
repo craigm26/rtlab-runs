@@ -10,6 +10,30 @@ from pathlib import Path
 
 MM = Path(os.environ.get('RTLAB_MM', '/opt/rtlab-mm'))
 UPF_URL = 'https://pseudopotentials.quantum-espresso.org/upf_files/'
+# pinned, not "latest": a moving installer is a different program every few weeks
+MM_URL = 'https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-0/micromamba-linux-'
+MM_SHA = {'64': '701f39c06f8e6a670a0e186c8479b9e5c0502a2f0cda6cef65d83bdd2875e8bd',
+          'aarch64': '3bb56786e21b9b24024f599fe9185b4a59dc3f9f59937a42311ee583adbbb23c'}
+
+
+def retry(what, fn, tries=4):
+    """Servers blink (GitHub returned a 504 to a lab run on 2026-12-10). Wait and try again before giving up."""
+    for i in range(tries):
+        try:
+            return fn()
+        except Exception as e:
+            if i == tries - 1:
+                raise
+            print(f'\n{what} failed ({type(e).__name__}: {str(e)[:80]}); trying again in {15 * 2 ** i} s', flush=True)
+            time.sleep(15 * 2 ** i)
+
+
+def fetch(url, dest, sha):
+    """Download, then refuse the file unless it is byte for byte the one declared."""
+    retry(f'Downloading {url.rsplit("/", 1)[-1]}', lambda: urllib.request.urlretrieve(url, dest))
+    got = hashlib.sha256(Path(dest).read_bytes()).hexdigest()
+    if got != sha:
+        sys.exit(f'{url.rsplit("/", 1)[-1]} is not the file this job was declared with ({got}); stopping')
 
 
 def inputs(j):
@@ -67,11 +91,11 @@ def install():
     if not (qe / 'ph.x').exists():
         MM.mkdir(parents=True, exist_ok=True)
         arch = {'x86_64': '64', 'aarch64': 'aarch64'}[platform.machine()]
-        url = f'https://github.com/mamba-org/micromamba-releases/releases/latest/download/micromamba-linux-{arch}'
-        urllib.request.urlretrieve(url, MM / 'micromamba')
+        fetch(MM_URL + arch, MM / 'micromamba', MM_SHA[arch])
         (MM / 'micromamba').chmod(0o755)
-        subprocess.run([str(MM / 'micromamba'), 'create', '-y', '-q', '-n', 'qe', '-c', 'conda-forge', 'qe=7.4'],
-                       check=True, env={**os.environ, 'MAMBA_ROOT_PREFIX': str(MM / 'root')})
+        retry('Installing Quantum ESPRESSO', lambda: subprocess.run(
+            [str(MM / 'micromamba'), 'create', '-y', '-q', '-n', 'qe', '-c', 'conda-forge', 'qe=7.4'],
+            check=True, env={**os.environ, 'MAMBA_ROOT_PREFIX': str(MM / 'root')}))
     return qe
 
 
@@ -84,10 +108,7 @@ def main(jobfile, out):
     print('Installing Quantum ESPRESSO ...', flush=True)
     qe = install()
     for f, sha in j['upf'].items():
-        urllib.request.urlretrieve(UPF_URL + f, work / f)
-        got = hashlib.sha256((work / f).read_bytes()).hexdigest()
-        if got != sha:
-            sys.exit(f'{f} is not the file this job was declared with ({got}); stopping')
+        fetch(UPF_URL + f, work / f, sha)
     for name, text in inputs(j).items():
         (work / name).write_text(text)
     ranks = int(os.environ.get('NP', max(1, (os.cpu_count() or 2) // 2)))
