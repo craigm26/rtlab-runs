@@ -30,6 +30,11 @@ password, token or Drive access and sends nothing on its own.
    agrees within the job's declared limit (0.002 in every row). A copy of someone else's file is rejected.
 3. **Declared first.** Each question and its pass limit are fixed in the job file before anyone runs it.
 
+**After you submit.** `intake.py` downloads the attached file with a size cap, runs the judge on it, files it under
+`runs/<job>/` with the name you gave (or *anonymous*) and your GitHub login as the identity, rebuilds `board.json`, and
+replies on your issue with the verdict. Your login is what makes your run independent: two runs from one account never
+confirm each other, and the lab's own runs count as one identity.
+
 What *confirmed* means: a second, independent donor ran the same recipe and got the same numbers (every coupling within 0.002). It does not mean the recipe is the
 right physics. MgB₂ has two superconducting gaps that this simple recipe cannot see, for example.
 
