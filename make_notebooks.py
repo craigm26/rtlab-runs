@@ -1,13 +1,22 @@
 """Regenerate notebooks/*.ipynb from jobs/*.json. Run after any change to run.py or a job file:
-the notebooks pin both by sha256, so an old notebook refuses to run changed code."""
-import hashlib, json
+the notebooks pin both by sha256, so an old notebook refuses to run changed code.
+They fetch from the commit that last changed those files, never from main: raw.githubusercontent.com
+caches a branch for minutes, so a notebook reading main right after a push gets the old file
+(a lab run failed exactly that way on 2026-12-10). Commit and push run.py and the job files first."""
+import hashlib, json, subprocess
 from pathlib import Path
 REPO = 'craigm26/rtlab-runs'
 sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 md = lambda s: {"cell_type": "markdown", "metadata": {}, "source": s.splitlines(True)}
 code = lambda s: {"cell_type": "code", "metadata": {"cellView": "form"}, "execution_count": None, "outputs": [], "source": s.splitlines(True)}
+git = lambda *a: subprocess.run(['git', *a], check=True, capture_output=True, text=True).stdout.strip()
 for jf in sorted(Path('jobs').glob('*.json')):
     j, job = json.loads(jf.read_text()), jf.stem
+    if git('status', '--porcelain', '--', 'run.py', str(jf)):
+        raise SystemExit(f'commit run.py and {jf} before making notebooks')
+    rev = git('log', '-1', '--format=%H', '--', 'run.py', str(jf))
+    if git('branch', '-r', '--contains', rev) == '':
+        raise SystemExit(f'push {rev[:7]} before making notebooks: they fetch from that commit')
     why = ("The lab already has this answer, so your run tests whether the method gives the same result on another machine."
            if j['known'] else "The lab needs two people who do not know each other's answer to get the same number.")
     cells = [md(f"""# Donate a run to RT Lab
@@ -23,7 +32,7 @@ MgB₂ is a real superconductor, measured at 39 K. Its electrons pair up because
 Press the play button on each step, top to bottom. Keep this tab open while step 1 runs."""),
     code(f"""#@title 1. Run the calculation
 import hashlib, importlib, sys, urllib.request
-BASE = 'https://raw.githubusercontent.com/{REPO}/main/'
+BASE = 'https://raw.githubusercontent.com/{REPO}/{rev}/'
 for path, sha in {{'run.py': '{sha('run.py')}', 'jobs/{job}.json': '{sha(jf)}'}}.items():
     data = urllib.request.urlopen(BASE + path).read()
     assert hashlib.sha256(data).hexdigest() == sha, path + ' has changed since this notebook was made. Please open the newest notebook.'
