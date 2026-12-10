@@ -1,0 +1,23 @@
+name: Submit a donated run
+description: Attach the result file your notebook made
+title: "Run: "
+labels: [run]
+body:
+  - type: textarea
+    id: file
+    attributes:
+      label: Result file
+      description: Drag the .tgz file here. Issues and attachments are public.
+    validations: { required: true }
+  - type: input
+    id: name
+    attributes:
+      label: Name for the board
+      description: Leave empty to be listed as anonymous. Your GitHub name stays visible on this issue.
+  - type: checkboxes
+    id: ok
+    attributes:
+      label: Permission
+      options:
+        - label: I ran this in my own account, and the result file may be published under CC BY 4.0.
+          required: true

@@ -1,0 +1,35 @@
+{
+ "id": "mgb2-grid-24",
+ "schema": "rtlab.donor-job.v1",
+ "material": "MgB2",
+ "published": true,
+ "recipe": "mgb2",
+ "kscf": [
+  8,
+  8,
+  6
+ ],
+ "q": [
+  4,
+  4,
+  3
+ ],
+ "matdyn": [
+  16,
+  16,
+  12
+ ],
+ "upf": {
+  "Mg.pz-n-vbc.UPF": "2e3c634dd5e71bde760e089882cfcf8d4ff1f166880d012dc3d6061d8f21816c",
+  "B.pz-vbc.UPF": "4011d1208df59cb001850b5f5ad45636059e3e6ae9d528d7dc78240b5218d833"
+ },
+ "agree_within": 0.002,
+ "spectrum_within": 0.06,
+ "kfit": [
+  24,
+  24,
+  18
+ ],
+ "question": "Does the coupling in MgB2 settle when the electron grid goes from 16 to 24?",
+ "known": null
+}

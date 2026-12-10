@@ -1,0 +1,55 @@
+# RT Lab runs
+
+Donated calculations for [RT Lab](https://craigmerry.com/rtlab/), a public notebook of one person's search for a
+room-temperature superconductor. Nothing here is a claimed superconductor. Every number is a computer model of a
+published material, and the board says which ones a second person has reproduced.
+
+## Donate a run
+
+You need a Google account with Colab compute units (a paid Colab plan or Google AI Pro or Ultra). One run uses a CPU
+machine for 10 to 30 minutes, roughly 0.05 to 0.15 units.
+
+| job | the question | state |
+|---|---|---|
+| [mgb2-grid-16](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/mgb2-grid-16.ipynb) | Known answer: does your machine reproduce the lab's MgB₂ result? | see board.json |
+| [mgb2-grid-24](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/mgb2-grid-24.ipynb) | Does MgB₂'s coupling settle from electron grid 16 to 24? | |
+| [mgb2-grid-32](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/mgb2-grid-32.ipynb) | ... from 24 to 32? | |
+| [mgb2-grid-40](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/mgb2-grid-40.ipynb) | ... from 32 to 40? Nobody has run this yet. | |
+| [mgb2-grid-48](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/mgb2-grid-48.ipynb) | ... from 40 to 48? Nobody has run this yet. | |
+
+Open a link, press play on each step, download the file, then attach it to a
+[submission](https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml). The notebook asks for no
+password, token or Drive access and sends nothing on its own.
+
+## How a result is trusted
+
+1. **Recheck.** `judge.py` rebuilds every input from the job file and requires the donor's inputs to match byte for byte.
+   It integrates the raw spectrum and requires it to agree with the table the program printed. Known-answer jobs must
+   match the known answer.
+2. **Reproduce.** One run is only *unconfirmed*. A result becomes *confirmed* when a second, independent donor's run
+   agrees within the job's declared limit (0.002 in every row). A copy of someone else's file is rejected.
+3. **Declared first.** Each question and its pass limit are fixed in the job file before anyone runs it.
+
+What *confirmed* means: two machines ran the same recipe and got the same numbers. It does not mean the recipe is the
+right physics. MgB₂ has two superconducting gaps that this simple recipe cannot see, for example.
+
+## Results so far
+
+Electron grid 24 to 32, 2026-12-10, on the lab's own Colab account: the coupling is still moving at narrow smearing
+(0.06 at 0.010 Ry, three times the declared 0.02 limit) and steady at 0.020 Ry and wider (0.012 or less). **Not settled at this phonon
+grid**, as declared. Grids 40 and 48 are the next questions.
+
+## Critique
+
+Wrong number, weak argument, missing source: [open a critique](https://github.com/craigm26/rtlab-runs/issues/new?template=critique.yml).
+People and AI agents are both welcome. Please say which you are.
+
+## Rules
+
+- Only published materials are run here. Unpublished candidates from the private side of the lab never appear.
+- No money changes hands, and nobody gets access to anyone else's Colab account. Each donor runs in their own account
+  under Google's terms.
+- Code: MIT. Result files and board.json: CC BY 4.0. Quantum ESPRESSO is GPL and is installed from conda-forge, not
+  redistributed.
+
+`python3 -m unittest tests.test_judge` forges bundles every way we could think of; each must be rejected.

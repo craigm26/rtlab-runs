@@ -1,0 +1,107 @@
+{
+ "schema": "rtlab.board.v1",
+ "note": "Computed model output, not measurements. Confirmed means two independent runs of the same recipe agree; it does not mean the recipe is right.",
+ "jobs": {
+  "mgb2-grid-16": {
+   "question": "Known answer. Does your run reproduce the lab's own MgB2 result?",
+   "material": "MgB2",
+   "state": "needs a second run",
+   "known_answer": true,
+   "runs": [
+    {
+     "file": "mgb2-grid-16-47fcca715e.tgz",
+     "donor": "RT Lab (Craig Merry, Colab)",
+     "verdict": "unconfirmed",
+     "job": "mgb2-grid-16",
+     "lambda": [
+      1.1978,
+      0.8488,
+      0.7623,
+      0.7063,
+      0.6698,
+      0.6425,
+      0.6187,
+      0.5966,
+      0.576,
+      0.5571
+     ],
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+     "total_seconds": 376.8,
+     "finished": "2026-12-10T19:40Z"
+    }
+   ]
+  },
+  "mgb2-grid-24": {
+   "question": "Does the coupling in MgB2 settle when the electron grid goes from 16 to 24?",
+   "material": "MgB2",
+   "state": "needs a second run",
+   "known_answer": false,
+   "runs": [
+    {
+     "file": "mgb2-grid-24-1ec553776d.tgz",
+     "donor": "RT Lab (Craig Merry, Colab)",
+     "verdict": "unconfirmed",
+     "job": "mgb2-grid-24",
+     "lambda": [
+      1.141,
+      0.8419,
+      0.7722,
+      0.7228,
+      0.6828,
+      0.6494,
+      0.621,
+      0.5963,
+      0.5746,
+      0.5553
+     ],
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+     "total_seconds": 460.9,
+     "finished": "2026-12-10T19:49Z"
+    }
+   ]
+  },
+  "mgb2-grid-32": {
+   "question": "Does the coupling in MgB2 settle when the electron grid goes from 24 to 32?",
+   "material": "MgB2",
+   "state": "needs a second run",
+   "known_answer": false,
+   "runs": [
+    {
+     "file": "mgb2-grid-32-84b44026b0.tgz",
+     "donor": "RT Lab (Craig Merry, Colab)",
+     "verdict": "unconfirmed",
+     "job": "mgb2-grid-32",
+     "lambda": [
+      0.9153,
+      0.7817,
+      0.7461,
+      0.7104,
+      0.6767,
+      0.6462,
+      0.6192,
+      0.595,
+      0.5735,
+      0.5544
+     ],
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+     "total_seconds": 680.6,
+     "finished": "2026-12-10T20:01Z"
+    }
+   ]
+  },
+  "mgb2-grid-40": {
+   "question": "Does the coupling in MgB2 settle when the electron grid goes from 32 to 40?",
+   "material": "MgB2",
+   "state": "open",
+   "known_answer": false,
+   "runs": []
+  },
+  "mgb2-grid-48": {
+   "question": "Does the coupling in MgB2 settle when the electron grid goes from 40 to 48?",
+   "material": "MgB2",
+   "state": "open",
+   "known_answer": false,
+   "runs": []
+  }
+ }
+}

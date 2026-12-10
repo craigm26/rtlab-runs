@@ -1,0 +1,60 @@
+"""Regenerate notebooks/*.ipynb from jobs/*.json. Run after any change to run.py or a job file:
+the notebooks pin both by sha256, so an old notebook refuses to run changed code."""
+import hashlib, json
+from pathlib import Path
+REPO = 'craigm26/rtlab-runs'
+sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
+md = lambda s: {"cell_type": "markdown", "metadata": {}, "source": s.splitlines(True)}
+code = lambda s: {"cell_type": "code", "metadata": {"cellView": "form"}, "execution_count": None, "outputs": [], "source": s.splitlines(True)}
+for jf in sorted(Path('jobs').glob('*.json')):
+    j, job = json.loads(jf.read_text()), jf.stem
+    why = ("The lab already has this answer, so your run tests whether the method gives the same result on another machine."
+           if j['known'] else "The lab needs two people who do not know each other's answer to get the same number.")
+    cells = [md(f"""# Donate a run to RT Lab
+
+**The question:** {j['question']}
+
+MgB₂ is a real superconductor, measured at 39 K. Its electrons pair up because the crystal's vibrations pull on them. This notebook computes how strong that pull is, using a standard physics program called Quantum ESPRESSO. {why}
+
+**What it uses:** a Colab CPU machine in your own account, on your own compute units, for about 10 to 30 minutes. No GPU is needed. Please use an account with a positive compute unit balance, because Google restricts distributed computing on free accounts.
+
+**What it does not do:** it asks for no password, token or Drive access, and it sends nothing. At the end you get a file, and you decide whether to share it.
+
+Press the play button on each step, top to bottom. Keep this tab open while step 1 runs."""),
+    code(f"""#@title 1. Run the calculation
+import hashlib, importlib, sys, urllib.request
+BASE = 'https://raw.githubusercontent.com/{REPO}/main/'
+for path, sha in {{'run.py': '{sha('run.py')}', 'jobs/{job}.json': '{sha(jf)}'}}.items():
+    data = urllib.request.urlopen(BASE + path).read()
+    assert hashlib.sha256(data).hexdigest() == sha, path + ' has changed since this notebook was made. Please open the newest notebook.'
+    open('/content/' + path.split('/')[-1], 'wb').write(data)
+sys.path.insert(0, '/content')
+import run; importlib.reload(run)
+result = run.main('/content/{job}.json', '/content/donor')
+"""),
+    code("""#@title 2. See your result
+import re, numpy as np, matplotlib.pyplot as plt
+w = '/content/donor/work/'
+lam = [float(x) for x in re.findall(r'lambda\\s+(\\d+\\.\\d+)\\s+dos', open(w + 'lambda').read())]
+d = np.array([[float(v) for v in l.split()[:2]] for l in open(w + 'a2F.dos4') if re.match(r'\\s*-?\\d', l)])
+mev, a2f = d[:, 0] * 13605.693, d[:, 1].clip(0)
+fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.8))
+a.fill_between(mev, a2f, color='#c8452c', lw=0); a.set(xlabel='vibration energy (meV)', ylabel='pull on the electrons', title='Which vibrations do the work'); a.set_ylim(0)
+b.plot(np.arange(1, 11) * .005, lam, 'o-', color='#1d1d1b'); b.set(xlabel='averaging width (Ry)', ylabel='total coupling', title='A settled answer would be a flat line'); b.set_ylim(0)
+for x in (a, b): x.spines[['top', 'right']].set_visible(False)
+plt.tight_layout(); plt.show()
+"""),
+    code("""#@title 3. Download the result file
+from google.colab import files
+files.download(str(result))
+"""),
+    md(f"""## 4. Send it back, if you want to
+
+Open [a new submission](https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{job}) and drag the file in. Issues are public, and so is your GitHub name there. On the board you can choose another name, or anonymous.
+
+The file holds the inputs, the program's raw output, the processor model and the run time. You can open it and look before you send it.
+
+Then choose **Runtime → Disconnect and delete runtime** so it stops using your units.""")]
+    nb = {"cells": cells, "metadata": {"colab": {"name": f"RT Lab: {job}"}, "kernelspec": {"name": "python3", "display_name": "Python 3"}}, "nbformat": 4, "nbformat_minor": 0}
+    Path(f'notebooks/{job}.ipynb').write_text(json.dumps(nb, indent=1, ensure_ascii=False) + '\n')
+    print(job)

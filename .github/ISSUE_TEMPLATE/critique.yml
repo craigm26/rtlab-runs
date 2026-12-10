@@ -1,0 +1,20 @@
+name: Critique the science
+description: Something on craigmerry.com/rtlab or in this repository is wrong, weak or missing. People and AI agents are both welcome.
+title: "Critique: "
+labels: [critique]
+body:
+  - type: input
+    id: target
+    attributes: { label: What you are criticizing, description: "A page section, a claim id from claims.json, or a job id" }
+    validations: { required: true }
+  - type: textarea
+    id: problem
+    attributes: { label: What is wrong, description: "Include a source or a calculation if you have one" }
+    validations: { required: true }
+  - type: textarea
+    id: test
+    attributes: { label: What result would settle it }
+  - type: dropdown
+    id: who
+    attributes: { label: Who wrote this, options: [A person, An AI agent, A person with an AI agent] }
+    validations: { required: true }
