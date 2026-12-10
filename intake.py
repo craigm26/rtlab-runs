@@ -1,14 +1,19 @@
 #!/usr/bin/env python3
-"""Take in a donated run from a GitHub issue.
+"""Take in a donated run, from an issue (people, in a browser) or a pull request (agents, or anyone with gh).
 
-    python3 intake.py ISSUE                 dry run: fetch, judge, print what would be filed and the reply
-    python3 intake.py ISSUE --file          also file the bundle under runs/, rebuild board.json, commit (no push)
-    python3 intake.py ISSUE --file --reply  also post the reply on the issue and label it
+    python3 intake.py issue N               dry run: fetch, judge, print what would be filed and the reply
+    python3 intake.py pr N                  the same for a pull request
+    ... --file                              also file the bundle under runs/, rebuild board.json, commit (no push)
+    ... --file --reply                      also reply, label, and close the issue or pull request
 
-Needs the gh CLI, logged in. Nothing in a bundle is executed: the judge only reads known file names.
-The bundle is downloaded with a size cap into a new empty directory, renamed from its own sha256,
-and filed with the donor's chosen board name and their GitHub login as the identity, so one person
-can never confirm their own run.
+Needs the gh CLI, logged in. Nothing in a bundle is executed and a pull request is never checked out or merged:
+its two files are fetched by commit, judged, and filed by this script under a name made from the bundle's sha256.
+The identity is the GitHub login that opened the issue or pull request, so one account never confirms itself,
+and the lab's own account counts as the lab.
+
+A pull request must add exactly two files and change nothing else:
+    runs/<job>/<anything>.tgz     the result file the notebook or donate.py made
+    runs/<job>/<same>.json        {"donor": "name for the board, or empty", "ran_in_own_account": true, "license": "CC-BY-4.0"}
 """
 import hashlib, json, re, subprocess, sys, tempfile, urllib.request
 from pathlib import Path
@@ -19,6 +24,7 @@ REPO = 'craigm26/rtlab-runs'
 CAP = judge.MAX_ALL
 LAB = {'craigm26': 'rtlab-lab'}     # the lab's own account files as the lab, so it can never confirm a lab run
 ATTACH = re.compile(r'https://github\.com/(?:user-attachments/files|[\w.-]+/[\w.-]+/files)/\d+/[\w.-]+\.(?:tgz|tar\.gz)')
+PR_FILE = re.compile(r'^runs/([a-z0-9-]{3,40})/([\w.-]{1,80})\.(tgz|json)$')
 BOARD_SAYS = {'unconfirmed': 'is on the board as one run. It counts once a second person, on a different account, agrees within the job\'s limit.',
               'confirmed': 'agrees with an independent run, so the job is now confirmed. That means two runs of the same recipe agree, not that the recipe is right.'}
 
@@ -34,7 +40,7 @@ def section(body, title):
 
 def board_name(raw):
     """What the donor asked to be called, kept plain: no links, no mentions, no markup."""
-    s = re.sub(r'\s+', ' ', raw).strip()
+    s = re.sub(r'\s+', ' ', raw or '').strip()
     if not s or s == '_No response_':
         return 'anonymous'
     if re.search(r'https?:|www\.|@|[<>\[\]()`*_#|\\]', s) or len(s) > 40:
@@ -42,21 +48,20 @@ def board_name(raw):
     return s
 
 
-def fetch(url, dest):
+def fetch(url, dest, cap=CAP):
     req = urllib.request.Request(url, headers={'User-Agent': 'rtlab-runs-intake'})
     n = 0
     with urllib.request.urlopen(req, timeout=60) as r, open(dest, 'wb') as f:
         while chunk := r.read(1 << 16):
             n += len(chunk)
-            if n > CAP:
-                raise ValueError('the attachment is larger than any real result file')
+            if n > cap:
+                raise ValueError('the file is larger than any real result file')
             f.write(chunk)
 
 
-def intake(number):
-    issue = json.loads(gh('issue', 'view', str(number), '-R', REPO, '--json', 'number,author,body,state,labels,title'))
-    labels = {l['name'] for l in issue['labels']}
-    if 'run' not in labels:
+def from_issue(number, tmp):
+    issue = json.loads(gh('issue', 'view', str(number), '-R', REPO, '--json', 'number,author,body,labels'))
+    if 'run' not in {l['name'] for l in issue['labels']}:
         raise ValueError('this issue was not opened from the run submission form')
     body = issue['body'] or ''
     if not re.search(r'-\s*\[[xX]\]\s*I ran this in my own account', body):
@@ -64,14 +69,44 @@ def intake(number):
     urls = sorted(set(ATTACH.findall(section(body, 'Result file'))))
     if len(urls) != 1:
         raise ValueError(f'expected one attached .tgz result file, found {len(urls)}')
-    login = issue['author']['login']
-    name = board_name(section(body, 'Name for the board'))
-    tmp = Path(tempfile.mkdtemp(prefix='rtlab-intake-'))      # new and empty; nothing here is ever run
-    raw = tmp / 'bundle.tgz'
-    fetch(urls[0], raw)
-    v = judge.check(raw)
-    sha = hashlib.sha256(raw.read_bytes()).hexdigest()
-    return issue, login, name, raw, sha, v
+    fetch(urls[0], tmp / 'bundle.tgz')
+    return issue['author']['login'], board_name(section(body, 'Name for the board'))
+
+
+def pr_files(files):
+    """The two paths a run pull request may add, or ValueError."""
+    if len(files) != 2:
+        raise ValueError(f'a run pull request adds exactly two files; this one touches {len(files)}')
+    parsed = {}
+    for f in files:
+        m = PR_FILE.match(f['path'])
+        if not m or f.get('deletions', 0):
+            raise ValueError(f'{f["path"][:80]!r} is not a new runs/<job>/<name>.tgz or .json')
+        parsed[m.group(3)] = (m.group(1), m.group(2), f['path'])
+    if set(parsed) != {'tgz', 'json'} or parsed['tgz'][:2] != parsed['json'][:2]:
+        raise ValueError('the .tgz and .json must sit in the same runs/<job>/ folder with the same name')
+    if not (HERE / 'jobs' / f'{parsed["tgz"][0]}.json').exists():
+        raise ValueError('no such job')
+    return parsed['tgz'][2], parsed['json'][2]
+
+
+def pr_meta(text):
+    meta = json.loads(text)
+    if not isinstance(meta, dict) or meta.get('ran_in_own_account') is not True or meta.get('license') != 'CC-BY-4.0':
+        raise ValueError('the .json must say "ran_in_own_account": true and "license": "CC-BY-4.0"')
+    return board_name(meta.get('donor', ''))
+
+
+def from_pr(number, tmp):
+    pr = json.loads(gh('pr', 'view', str(number), '-R', REPO, '--json', 'author,files,headRefOid,headRepository,headRepositoryOwner,state'))
+    if pr['state'] != 'OPEN':
+        raise ValueError('the pull request is not open')
+    tgz, meta = pr_files(pr['files'])
+    base = f"https://raw.githubusercontent.com/{pr['headRepositoryOwner']['login']}/{pr['headRepository']['name']}/{pr['headRefOid']}/"
+    fetch(base + meta, tmp / 'meta.json', cap=2000)
+    name = pr_meta((tmp / 'meta.json').read_text())
+    fetch(base + tgz, tmp / 'bundle.tgz')
+    return pr['author']['login'], name
 
 
 def reply_text(v, filed=None, state=None):
@@ -80,7 +115,7 @@ def reply_text(v, filed=None, state=None):
                 f"Job state: **{state}**. If you think this is wrong, reply here.")
     if v['verdict'] == 'rejected':
         return (f"Thank you for running this. The judge could not accept this file:\n\n> {v['why']}\n\n"
-                'Nothing was added to the board. If the notebook stopped early, running it again from the top usually fixes it; '
+                'Nothing was added to the board. If the run stopped early, running it again from the top usually fixes it; '
                 'if it finished and this still looks wrong, reply here and I will look at the file myself.')
     rows = ', '.join(f'{x:.4f}' for x in v['lambda'][:4])
     return (f"Thank you. The judge recomputed your result and accepted it.\n\n"
@@ -92,15 +127,24 @@ def reply_text(v, filed=None, state=None):
 
 def main():
     args = sys.argv[1:]
-    if not args or not args[0].isdigit() or set(args[1:]) - {'--file', '--reply'} or ('--reply' in args and '--file' not in args):
+    flags = set(args[2:])
+    if len(args) < 2 or args[0] not in ('issue', 'pr') or not args[1].isdigit() or flags - {'--file', '--reply'} \
+            or ('--reply' in flags and '--file' not in flags):
         sys.exit(__doc__)
-    number, do_file, do_reply = int(args[0]), '--file' in args, '--reply' in args
+    kind, number, do_file, do_reply = args[0], int(args[1]), '--file' in flags, '--reply' in flags
+    tmp = Path(tempfile.mkdtemp(prefix='rtlab-intake-'))      # new and empty; nothing here is ever run
     try:
-        issue, login, name, raw, sha, v = intake(number)
+        login, name = (from_issue if kind == 'issue' else from_pr)(number, tmp)
     except Exception as e:
-        print(json.dumps({'issue': number, 'verdict': 'not taken in', 'why': f'{type(e).__name__}: {e}'[:300]}, indent=1))
+        why = f'{type(e).__name__}: {e}'[:300]
+        print(json.dumps({kind: number, 'verdict': 'not taken in', 'why': why}, indent=1))
+        if do_reply:
+            gh(kind, 'comment', str(number), '-R', REPO, '--body', f'Thank you. This could not be taken in:\n\n> {why}\n\nNothing was added to the board.')
         sys.exit(1)
-    print(json.dumps({'issue': number, 'author': login, 'board_name': name, 'sha256': sha, **v}, indent=1))
+    raw = tmp / 'bundle.tgz'
+    v = judge.check(raw)
+    sha = hashlib.sha256(raw.read_bytes()).hexdigest()
+    print(json.dumps({kind: number, 'author': login, 'board_name': name, 'sha256': sha, **v}, indent=1))
     filed = state = None
     if v['verdict'] != 'rejected':
         dest = HERE / 'runs' / v['job']
@@ -111,24 +155,26 @@ def main():
         if do_file:
             dest.mkdir(parents=True, exist_ok=True)
             (dest / filed).write_bytes(raw.read_bytes())
-            (dest / filed).with_suffix('.json').write_text(json.dumps({'donor': name, 'identity': LAB.get(login, f'github:{login}'), 'issue': number}) + '\n')
+            (dest / filed).with_suffix('.json').write_text(json.dumps(
+                {'donor': name, 'identity': LAB.get(login, f'github:{login}'), kind: number}) + '\n')
             b = judge.board()
             state = b['jobs'][v['job']]['state']
             mine = next(r for r in b['jobs'][v['job']]['runs'] if r['file'] == filed)
             v = {**v, 'verdict': mine['verdict'], **({'why': mine['why']} if 'why' in mine else {})}
             subprocess.run(['git', 'add', f'runs/{v["job"]}', 'board.json'], cwd=HERE, check=True)
-            subprocess.run(['git', 'commit', '-q', '-m', f'Run from issue #{number}: {v["job"]}, {mine["verdict"]}'], cwd=HERE, check=True)
+            subprocess.run(['git', 'commit', '-q', '-m', f'Run from {kind} #{number}: {v["job"]}, {mine["verdict"]}'], cwd=HERE, check=True)
             print(f'filed runs/{v["job"]}/{filed}; board says {v["job"]}: {state}; committed, not pushed')
     text = reply_text(v, filed, state)
+    if kind == 'pr' and filed and state:
+        text += '\n\nThis pull request is closed rather than merged: the file was filed by the intake script under its own name.'
     print('\n--- reply ---\n' + text)
     if do_reply:
-        gh('issue', 'comment', str(number), '-R', REPO, '--body', text)
-        if v['verdict'] == 'rejected':
-            gh('issue', 'edit', str(number), '-R', REPO, '--add-label', 'rejected')
-        else:
-            gh('issue', 'edit', str(number), '-R', REPO, '--add-label', v['verdict'])
-            gh('issue', 'close', str(number), '-R', REPO)
-        print('replied on the issue')
+        gh(kind, 'comment', str(number), '-R', REPO, '--body', text)
+        if kind == 'issue':
+            gh('issue', 'edit', str(number), '-R', REPO, '--add-label', 'rejected' if v['verdict'] == 'rejected' else v['verdict'])
+        if v['verdict'] != 'rejected' or (filed and state):
+            gh(kind, 'close', str(number), '-R', REPO)
+        print('replied')
 
 
 if __name__ == '__main__':

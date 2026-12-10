@@ -1,0 +1,21 @@
+{
+  "schema": "rtlab.colab-policy.v1",
+  "floor_units": 10,
+  "max_units_per_day": 2,
+  "max_units_per_job": 1,
+  "auto_run_units": 1,
+  "max_attempts": 4,
+  "teardown_grace_min": 12,
+  "settle_min": 15,
+  "orphan_hours": 24,
+  "poll_seconds": 45,
+  "ceiling_units_per_hour": {
+    "cpu": 0.25,
+    "cpu-highmem": 0.5,
+    "T4": 2.0,
+    "L4": 4.8,
+    "G4": 11,
+    "A100": 15
+  },
+  "note": "Donor defaults: never go below 10 compute units, never spend more than 2 in a day or 1 on a job. donate.py --floor raises the floor. Ceilings sit above every rate measured or published and are used to reserve units before a run; a live rate above the ceiling stops the job. There is no code path that buys units."
+}

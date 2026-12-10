@@ -44,3 +44,32 @@ class Parsing(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class PullRequests(unittest.TestCase):
+    def files(self, *paths, deletions=0):
+        return [{'path': p, 'additions': 1, 'deletions': deletions} for p in paths]
+
+    def test_two_matching_new_files(self):
+        t, m = intake.pr_files(self.files('runs/mgb2-grid-40/a.tgz', 'runs/mgb2-grid-40/a.json'))
+        self.assertEqual((t, m), ('runs/mgb2-grid-40/a.tgz', 'runs/mgb2-grid-40/a.json'))
+
+    def test_anything_else_is_refused(self):
+        for fs in (self.files('runs/mgb2-grid-40/a.tgz'),
+                   self.files('runs/mgb2-grid-40/a.tgz', 'runs/mgb2-grid-40/a.json', 'judge.py'),
+                   self.files('runs/mgb2-grid-40/a.tgz', 'judge.py'),
+                   self.files('runs/mgb2-grid-40/a.tgz', 'runs/mgb2-grid-40/b.json'),
+                   self.files('runs/mgb2-grid-40/a.tgz', 'runs/mgb2-grid-48/a.json'),
+                   self.files('runs/no-such-job/a.tgz', 'runs/no-such-job/a.json'),
+                   self.files('runs/../jobs/a.tgz', 'runs/../jobs/a.json'),
+                   self.files('runs/mgb2-grid-40/a.tgz', 'runs/mgb2-grid-40/a.json', deletions=3)):
+            with self.assertRaises(ValueError, msg=[f['path'] for f in fs]):
+                intake.pr_files(fs)
+
+    def test_meta_needs_both_promises(self):
+        self.assertEqual(intake.pr_meta('{"donor": "", "ran_in_own_account": true, "license": "CC-BY-4.0"}'), 'anonymous')
+        self.assertEqual(intake.pr_meta('{"donor": "Ada", "ran_in_own_account": true, "license": "CC-BY-4.0"}'), 'Ada')
+        for bad in ('{"donor": "Ada"}', '{"ran_in_own_account": "yes", "license": "CC-BY-4.0"}', '[]',
+                    '{"donor": "@x", "ran_in_own_account": true, "license": "CC-BY-4.0"}'):
+            with self.assertRaises(ValueError, msg=bad):
+                intake.pr_meta(bad)
