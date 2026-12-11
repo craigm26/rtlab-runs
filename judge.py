@@ -14,6 +14,10 @@ HERE = Path(__file__).resolve().parent
 MAX_FILE, MAX_ALL = 8_000_000, 40_000_000
 
 
+UNSTABLE_CM1 = -20.0   # a mode below this at any computed q makes a crystal run 'unstable' (declared 2026-12-11)
+FREQ_WITHIN = 5.0      # two unstable runs agree if their softest modes are within this many cm-1
+
+
 def read(path):
     files, total = {}, 0
     with tarfile.open(path, 'r|gz') as t:              # streamed: a bomb is cut off, not unpacked
@@ -60,15 +64,6 @@ def check(path):
         for _, step in run.STEPS:
             if 'JOB DONE' not in f[f'{step}.out']:
                 raise ValueError(f'{step} did not finish')
-        lam = table(f['lambda'])
-        if len(lam) != 10:
-            raise ValueError('lambda table does not have 10 rows')
-        for i, x in enumerate(lam, 1):
-            mine, printed = integrate(f[f'a2F.dos{i}'])
-            if abs(mine - printed) > 0.005 * abs(printed) or not abs(mine - x) <= j['spectrum_within'] * x:
-                raise ValueError(f'row {i}: the spectrum integrates to {mine:.4f}, the table says {x:.4f}')
-        if j['known'] and max(abs(a - b) for a, b in zip(lam, j['known'])) > j['agree_within']:
-            raise ValueError('does not reproduce the known answer')
         extra = {}
         if j.get('recipe') == 'crystal':     # stability questions: the softest mode at any computed q, in cm-1
             fr = []
@@ -80,6 +75,18 @@ def check(path):
             if not fr:
                 raise ValueError('no phonon frequencies in elph.out')
             extra['lowest_cm1'] = round(min(fr), 1)
+            if min(fr) < UNSTABLE_CM1:      # a soft mode: lambda is not defined, so it is not checked (rule of 2026-12-11)
+                return {'verdict': 'unstable', 'job': j['id'], 'lambda': None, **extra, 'cpu': str(meta.get('cpu'))[:80],
+                        'total_seconds': meta.get('total_seconds'), 'finished': str(meta.get('finished'))[:20]}
+        lam = table(f['lambda'])
+        if len(lam) != 10:
+            raise ValueError('lambda table does not have 10 rows')
+        for i, x in enumerate(lam, 1):
+            mine, printed = integrate(f[f'a2F.dos{i}'])
+            if abs(mine - printed) > 0.005 * abs(printed) or not abs(mine - x) <= j['spectrum_within'] * x:
+                raise ValueError(f'row {i}: the spectrum integrates to {mine:.4f}, the table says {x:.4f}')
+        if j['known'] and max(abs(a - b) for a, b in zip(lam, j['known'])) > j['agree_within']:
+            raise ValueError('does not reproduce the known answer')
         return {'verdict': 'unconfirmed', 'job': j['id'], 'lambda': lam, **extra, 'cpu': str(meta.get('cpu'))[:80],
                 'total_seconds': meta.get('total_seconds'), 'finished': str(meta.get('finished'))[:20]}
     except Exception as e:
@@ -107,11 +114,19 @@ def board():
         for r in ok:
             if any(o['identity'] != r['identity'] and max(abs(a - b) for a, b in zip(o['lambda'], r['lambda'])) <= j['agree_within'] for o in ok):
                 r['verdict'] = 'confirmed'
+        soft = [r for r in runs if r['verdict'] == 'unstable']
+        for r in soft:
+            if any(o['identity'] != r['identity'] and abs(o['lowest_cm1'] - r['lowest_cm1']) <= FREQ_WITHIN for o in soft):
+                r['verdict'] = 'confirmed unstable'
         for r in runs:
             r.pop('identity')
         good = [r for r in runs if r['verdict'] == 'confirmed']
-        clash = len(ok) > 1 and any(max(abs(a - b) for a, b in zip(o['lambda'], r['lambda'])) > j['agree_within'] for o in ok for r in ok)
-        state = 'disputed' if clash else 'confirmed' if good else 'needs a second run' if ok else 'open'
+        bad = [r for r in runs if r['verdict'] == 'confirmed unstable']
+        clash = (len(ok) > 1 and any(max(abs(a - b) for a, b in zip(o['lambda'], r['lambda'])) > j['agree_within'] for o in ok for r in ok)) \
+            or (len(soft) > 1 and any(abs(o['lowest_cm1'] - r['lowest_cm1']) > FREQ_WITHIN for o in soft for r in soft)) \
+            or (ok and soft)
+        state = ('disputed' if clash else 'confirmed' if good else 'confirmed unstable' if bad
+                 else 'needs a second run' if ok or soft else 'open')
         jobs[j['id']] = {'question': j['question'], 'material': j['material'], 'state': state, 'known_answer': bool(j['known']), 'runs': runs}
     out = {'schema': 'rtlab.board.v1', 'note': 'Computed model output, not measurements. Confirmed means two independent runs of the same recipe agree; it does not mean the recipe is right.', 'jobs': jobs}
     (HERE / 'board.json').write_text(json.dumps(out, indent=1) + '\n')

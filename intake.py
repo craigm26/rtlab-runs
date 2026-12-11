@@ -26,6 +26,8 @@ LAB = {'craigm26': 'rtlab-lab'}     # the lab's own account files as the lab, so
 LAB_NAME = 'RT Lab (Craig Merry, Colab)'
 LABELS = {'unconfirmed': ('Judge accepted; waits for a second account', 'fbca04'),
           'confirmed': ('Two accounts agree within the limit', '0e8a16'),
+          'unstable': ('Judge accepted; the crystal has a soft mode; waits for a second account', 'd4c5f9'),
+          'confirmed unstable': ('Two accounts agree the crystal is unstable', '5319e7'),
           'rejected': ('Judge refused the file', 'b60205')}
 ATTACH = re.compile(r'https://github\.com/(?:user-attachments/files|[\w.-]+/[\w.-]+/files)/\d+/[\w.-]+\.(?:tgz|tar\.gz)')
 PR_FILE = re.compile(r'^runs/([a-z0-9-]{3,40})/([\w.-]{1,80})\.(tgz|json)$')
@@ -35,6 +37,9 @@ def board_says(state, others, mine_before):
     if state == 'confirmed':
         return ('agrees with a run from a different account, so the job is now confirmed. That means two runs of the '
                 'same recipe agree, not that the recipe is right.')
+    if state == 'confirmed unstable':
+        return ('agrees with a run from a different account that the crystal is unstable as built, so the job is now '
+                'confirmed unstable. That answers the question for this recipe; it is a useful result, not a failed run.')
     if state == 'disputed':
         return ("differs from another run by more than the job's limit, so the job is now disputed and neither run "
                 'counts until the difference is found. I will compare the two files and reply here.')
@@ -135,9 +140,13 @@ def reply_text(v, filed=None, state=None, says=None):
         return (f"Thank you for running this. The judge could not accept this file:\n\n> {v['why']}\n\n"
                 'Nothing was added to the board. If the run stopped early, running it again from the top usually fixes it; '
                 'if it finished and this still looks wrong, reply here and I will look at the file myself.')
-    rows = ', '.join(f'{x:.4f}' for x in v['lambda'][:4])
+    if v['verdict'] == 'unstable':
+        found = (f"- Softest vibration: {v['lowest_cm1']} cm-1. Negative means the crystal, as built, wants to distort, "
+                 "so it would not hold together at this pressure and the coupling is not defined.\n")
+    else:
+        found = f"- Coupling at the first four averaging widths: {', '.join(f'{x:.4f}' for x in v['lambda'][:4])}\n"
     return (f"Thank you. The judge recomputed your result and accepted it.\n\n"
-            f"- Job: `{v['job']}`\n- Coupling at the first four averaging widths: {rows}\n"
+            f"- Job: `{v['job']}`\n{found}"
             f"- Machine: {v['cpu']}, {round((v.get('total_seconds') or 0) / 60)} minutes\n\n"
             f"Filed as `runs/{v['job']}/{filed}`. Your run {says or board_says(state, 0, 0)} "
             + (f"Job state now: **{state}**. " if state else "(Dry run: nothing filed yet.) ")
