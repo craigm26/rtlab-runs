@@ -36,8 +36,54 @@ def fetch(url, dest, sha):
         sys.exit(f'{url.rsplit("/", 1)[-1]} is not the file this job was declared with ({got}); stopping')
 
 
+def crystal_inputs(j):
+    """Recipe 'crystal': any published structure, fixed by the job file (cell in angstrom, crystal coordinates,
+    pslibrary pseudopotentials pinned by sha256). The geometry is relaxed by the lab beforehand with the same
+    pseudopotentials and declared in the job, so every input here is text the judge can rebuild."""
+    n = lambda v: ' '.join(map(str, v))
+    sp, pos, cell = j['species'], j['positions'], j['cell_angstrom']
+    masses = ', '.join(f'amass({i})={m}' for i, (_, m, _) in enumerate(sp, 1))
+    pre = j['prefix']
+    scf = f"""&control
+ calculation='scf', prefix='{pre}', pseudo_dir='.', outdir='./tmp'
+/
+&system
+ ibrav=0, nat={len(pos)}, ntyp={len(sp)}, ecutwfc={j['ecutwfc']}, ecutrho={j['ecutrho']},
+ occupations='smearing', smearing='methfessel-paxton', degauss={j['degauss']}LA2F
+/
+&electrons
+ conv_thr=1.0d-11, mixing_beta=0.5
+/
+ATOMIC_SPECIES
+""" + ''.join(f'{el} {m} {upf}\n' for el, m, upf in sp) + "CELL_PARAMETERS angstrom\n" + \
+        ''.join(' '.join(f'{x:.8f}' for x in v) + '\n' for v in cell) + "ATOMIC_POSITIONS crystal\n" + \
+        ''.join(f'{el} ' + ' '.join(f'{x:.8f}' for x in xyz) + '\n' for el, *xyz in pos) + "K_POINTS automatic\nKMESH 0 0 0\n"
+    q, m = j['q'], j['matdyn']
+    return {
+        'fit.in': scf.replace('LA2F', ', la2F=.true.').replace('KMESH', n(j['kfit'])),
+        'scf.in': scf.replace('LA2F', '').replace('KMESH', n(j['kscf'])),
+        'elph.in': f"""Electron-phonon coefficients for {j['material']}
+&inputph
+ tr2_ph=1.0d-14, prefix='{pre}', fildvscf='{pre}dv', {masses}, outdir='./tmp',
+ fildyn='{pre}.dyn', trans=.true., electron_phonon='interpolated',
+ el_ph_sigma=0.005, el_ph_nsigma=10, ldisp=.true., nq1={q[0]}, nq2={q[1]}, nq3={q[2]}
+/
+""",
+        'q2r.in': f"""&input
+ zasr='crystal', fildyn='{pre}.dyn', flfrc='{pre}.fc', la2F=.true.
+/
+""",
+        'matdyn.in': f"""&input
+ asr='crystal', {masses}, flfrc='{pre}.fc', flfrq='{pre}.freq', la2F=.true.,
+ dos=.true., fldos='phonon.dos', nk1={m[0]}, nk2={m[1]}, nk3={m[2]}, ndos=200
+/
+"""}
+
+
 def inputs(j):
     """Every input file, as text. The judge rebuilds these and compares them with yours."""
+    if j.get('recipe') == 'crystal':
+        return crystal_inputs(j)
     n = lambda v: ' '.join(map(str, v))
     scf = f"""&control
  calculation='scf', prefix='mgb2', pseudo_dir='.', outdir='./tmp'

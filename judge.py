@@ -69,7 +69,18 @@ def check(path):
                 raise ValueError(f'row {i}: the spectrum integrates to {mine:.4f}, the table says {x:.4f}')
         if j['known'] and max(abs(a - b) for a, b in zip(lam, j['known'])) > j['agree_within']:
             raise ValueError('does not reproduce the known answer')
-        return {'verdict': 'unconfirmed', 'job': j['id'], 'lambda': lam, 'cpu': str(meta.get('cpu'))[:80],
+        extra = {}
+        if j.get('recipe') == 'crystal':     # stability questions: the softest mode at any computed q, in cm-1
+            fr = []
+            for blk in f['elph.out'].split('Diagonalizing the dynamical matrix')[1:]:
+                q = re.search(r'q = \(\s*([-\d.]+)\s+([-\d.]+)\s+([-\d.]+)', blk)
+                w = sorted(float(x) for x in re.findall(r'freq \(\s*\d+\) =\s*[-\d.]+ \[THz\] =\s*([-\d.]+) \[cm-1\]', blk))
+                gamma = q and all(abs(float(x)) < 1e-6 for x in q.groups())
+                fr += w[3:] if gamma else w      # the three acoustic modes at Gamma are zero by symmetry, not soft modes
+            if not fr:
+                raise ValueError('no phonon frequencies in elph.out')
+            extra['lowest_cm1'] = round(min(fr), 1)
+        return {'verdict': 'unconfirmed', 'job': j['id'], 'lambda': lam, **extra, 'cpu': str(meta.get('cpu'))[:80],
                 'total_seconds': meta.get('total_seconds'), 'finished': str(meta.get('finished'))[:20]}
     except Exception as e:
         return {'verdict': 'rejected', 'why': f'{type(e).__name__}: {e}'[:300]}
