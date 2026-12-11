@@ -26,6 +26,11 @@ class Unstable(unittest.TestCase):
     def test_stable_run_still_unconfirmed(self):
         self.assertEqual(judge.check(ROOT / 'tests/real.tgz')['verdict'], 'unconfirmed')
 
+    def test_overflowed_lambda_still_reads_unstable(self):
+        # a VM can print lambda as ******** when it passes the format width (x1211-03); the verdict must not change
+        v = judge.check(self.pack({**self.f, 'lambda': self.f['lambda'].replace('5363.0077', '********')}))
+        self.assertEqual(v['verdict'], 'unstable')
+
     def test_unstable_still_needs_declared_inputs(self):
         v = judge.check(self.pack({**self.f, 'scf.in': self.f['scf.in'].replace('ecutwfc', 'ecutwfc ')}))
         self.assertEqual(v['verdict'], 'rejected')

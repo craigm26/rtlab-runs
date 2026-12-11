@@ -60,19 +60,27 @@ result = run.main('/content/{job}.json', '/content/donor')
     code("""#@title 2. See your result
 import re, numpy as np, matplotlib.pyplot as plt
 w = '/content/donor/work/'
-lam = [float(x) for x in re.findall(r'lambda\\s+(\\d+\\.\\d+)\\s+dos', open(w + 'lambda').read())]
-d = np.array([[float(v) for v in l.split()[:2]] for l in open(w + 'a2F.dos4') if re.match(r'\\s*-?\\d', l)])
-mev, a2f = d[:, 0] * 13605.693, d[:, 1].clip(0)
-fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.8))
-a.fill_between(mev, a2f, color='#c8452c', lw=0); a.set(xlabel='vibration energy (meV)', ylabel='pull on the electrons', title='Which vibrations do the work'); a.set_ylim(0)
-b.plot(np.arange(1, 11) * .005, lam, 'o-', color='#1d1d1b'); b.set(xlabel='averaging width (Ry)', ylabel='total coupling', title='A settled answer would be a flat line'); b.set_ylim(0)
-for x in (a, b): x.spines[['top', 'right']].set_visible(False)
-plt.tight_layout(); plt.show()
 soft = []
 for blk in open(w + 'elph.out').read().split('Diagonalizing the dynamical matrix')[1:]:
     f = sorted(float(x) for x in re.findall(r'freq \\(\\s*\\d+\\) =\\s*[-\\d.]+ \\[THz\\] =\\s*([-\\d.]+) \\[cm-1\\]', blk))
     soft += f[3:] if re.search(r'q = \\(\\s*0\\.0+\\s+0\\.0+\\s+0\\.0+\\s*\\)', blk) else f
-print(f'Softest vibration: {min(soft):.0f} cm-1 (negative means the crystal is unstable there)')
+if soft and min(soft) < -20:
+    print(f'Softest vibration: {min(soft):.0f} cm-1. Negative means this crystal, as built, would not hold together:')
+    print('it wants to distort. That is a real answer to the question, not a failed run. The coupling is not')
+    print('defined for an unstable crystal, so there is no plot. Go on to step 3 and send the file.')
+else:
+    lam = []
+    for x in re.findall(r'lambda\\s+(\\S+)\\s+dos', open(w + 'lambda').read()):
+        try: lam.append(float(x))
+        except ValueError: lam.append(float('nan'))
+    d = np.array([[float(v) for v in l.split()[:2]] for l in open(w + 'a2F.dos4') if re.match(r'\\s*-?\\d', l)])
+    mev, a2f = d[:, 0] * 13605.693, d[:, 1].clip(0)
+    fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.8))
+    a.fill_between(mev, a2f, color='#c8452c', lw=0); a.set(xlabel='vibration energy (meV)', ylabel='pull on the electrons', title='Which vibrations do the work'); a.set_ylim(0)
+    b.plot(np.arange(1, len(lam) + 1) * .005, lam, 'o-', color='#1d1d1b'); b.set(xlabel='averaging width (Ry)', ylabel='total coupling', title='A settled answer would be a flat line'); b.set_ylim(0)
+    for x in (a, b): x.spines[['top', 'right']].set_visible(False)
+    plt.tight_layout(); plt.show()
+    if soft: print(f'Softest vibration: {min(soft):.0f} cm-1 (negative means the crystal is unstable there)')
 """),
     code("""#@title 3. Download the result file
 from google.colab import files
