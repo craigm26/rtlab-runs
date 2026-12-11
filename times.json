@@ -51,6 +51,16 @@
     27,
     "estimate"
    ]
+  },
+  "li2bh6-0gpa-q2": {
+   "cpu": [
+    240,
+    "estimate"
+   ],
+   "cpu-highmem": [
+    90,
+    "estimate"
+   ]
   }
  }
 }

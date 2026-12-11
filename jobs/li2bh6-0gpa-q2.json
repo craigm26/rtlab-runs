@@ -1,0 +1,133 @@
+{
+ "id": "li2bh6-0gpa-q2",
+ "schema": "rtlab.donor-job.v1",
+ "material": "Li2BH6",
+ "published": true,
+ "source": "Alexandria PBEsol agm006188326 (CC BY 4.0); Sun et al., Phys. Rev. B 113, 184501 (2026)",
+ "recipe": "crystal",
+ "prefix": "x",
+ "species": [
+  [
+   "Li",
+   6.94,
+   "Li.pbe-s-kjpaw_psl.1.0.0.UPF"
+  ],
+  [
+   "B",
+   10.811,
+   "B.pbe-n-kjpaw_psl.1.0.0.UPF"
+  ],
+  [
+   "H",
+   1.008,
+   "H.pbe-kjpaw_psl.1.0.0.UPF"
+  ]
+ ],
+ "cell_angstrom": [
+  [
+   -2.92403257,
+   0.0,
+   2.92403257
+  ],
+  [
+   0.0,
+   2.92403257,
+   2.92403257
+  ],
+  [
+   -2.92403257,
+   2.92403257,
+   0.0
+  ]
+ ],
+ "positions": [
+  [
+   "Li",
+   0.25,
+   0.25,
+   0.25
+  ],
+  [
+   "Li",
+   0.75,
+   0.75,
+   0.75
+  ],
+  [
+   "B",
+   0.0,
+   0.0,
+   0.0
+  ],
+  [
+   "H",
+   0.24106942,
+   0.24106942,
+   0.75893058
+  ],
+  [
+   "H",
+   0.75893058,
+   0.24106942,
+   0.24106942
+  ],
+  [
+   "H",
+   0.24106942,
+   0.75893058,
+   0.75893058
+  ],
+  [
+   "H",
+   0.75893058,
+   0.75893058,
+   0.24106942
+  ],
+  [
+   "H",
+   0.24106942,
+   0.75893058,
+   0.24106942
+  ],
+  [
+   "H",
+   0.75893058,
+   0.24106942,
+   0.75893058
+  ]
+ ],
+ "relaxed_pressure_kbar": 0.8,
+ "ecutwfc": 60,
+ "ecutrho": 480,
+ "degauss": 0.02,
+ "kscf": [
+  10,
+  10,
+  10
+ ],
+ "kfit": [
+  24,
+  24,
+  24
+ ],
+ "q": [
+  2,
+  2,
+  2
+ ],
+ "matdyn": [
+  12,
+  12,
+  12
+ ],
+ "upf": {
+  "Li.pbe-s-kjpaw_psl.1.0.0.UPF": "3833fa602cd3fce43a547282c63ebd7b3183c391ad332a2535cdf6293a22147f",
+  "B.pbe-n-kjpaw_psl.1.0.0.UPF": "4a41b06dfc361efde113fc033a06b9103e6d09df58f6f167c44b47e5ed082135",
+  "H.pbe-kjpaw_psl.1.0.0.UPF": "dd48be99c7a91c4163ed123cdac938af189a9f62f382c41e3f664d00a586839d"
+ },
+ "agree_within": 0.01,
+ "spectrum_within": 0.06,
+ "question": "Does Li2BH6 hold together at ordinary pressure? Two published calculations disagree: the Alexandria database lists it as stable at 1 bar, and Sun et al. (Phys. Rev. B 113, 184501, 2026) find it unstable below 16 GPa.",
+ "known": null,
+ "about": "Li2BH6 is a predicted compound, never made: boron-hydrogen octahedra held apart by lithium. If it is stable at 1 bar its coupling could be strong. This run checks the vibrations at the three main points of the crystal; an imaginary (negative) frequency means the structure falls apart."
+}
