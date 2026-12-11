@@ -97,7 +97,7 @@
    "runs": [
     {
      "file": "mgb2-grid-40-b2598a21eb.tgz",
-     "donor": "anonymous",
+     "donor": "RT Lab (Craig Merry, Colab)",
      "verdict": "unconfirmed",
      "job": "mgb2-grid-40",
      "lambda": [

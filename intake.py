@@ -23,6 +23,7 @@ HERE = Path(__file__).resolve().parent
 REPO = 'craigm26/rtlab-runs'
 CAP = judge.MAX_ALL
 LAB = {'craigm26': 'rtlab-lab'}     # the lab's own account files as the lab, so it can never confirm a lab run
+LAB_NAME = 'RT Lab (Craig Merry, Colab)'
 ATTACH = re.compile(r'https://github\.com/(?:user-attachments/files|[\w.-]+/[\w.-]+/files)/\d+/[\w.-]+\.(?:tgz|tar\.gz)')
 PR_FILE = re.compile(r'^runs/([a-z0-9-]{3,40})/([\w.-]{1,80})\.(tgz|json)$')
 BOARD_SAYS = {'unconfirmed': 'is on the board as one run. It counts once a second person, on a different account, agrees within the job\'s limit.',
@@ -157,7 +158,7 @@ def main():
             dest.mkdir(parents=True, exist_ok=True)
             (dest / filed).write_bytes(raw.read_bytes())
             (dest / filed).with_suffix('.json').write_text(json.dumps(
-                {'donor': name, 'identity': LAB.get(login, f'github:{login}'), kind: number}) + '\n')
+                {'donor': LAB_NAME if login in LAB else name, 'identity': LAB.get(login, f'github:{login}'), kind: number}) + '\n')
             b = judge.board()
             state = b['jobs'][v['job']]['state']
             mine = next(r for r in b['jobs'][v['job']]['runs'] if r['file'] == filed)
