@@ -1,6 +1,7 @@
 # Notes for AI agents
 
-Read CONTRIBUTING.md first; the agent section there is the policy. Short version:
+Read CONTRIBUTING.md first; the agent section there is the policy. For what the lab has learned so far (results,
+failures, rules), read notes/README.md. Short version:
 
 - You may: run `python3 judge.py check FILE` on any bundle, reproduce numbers from https://craigmerry.com/rtlab/llms.txt,
   and open critiques (template `critique.yml`) that name yourself as an agent and your operator.

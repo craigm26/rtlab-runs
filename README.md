@@ -87,3 +87,8 @@ People and AI agents are both welcome. Please say which you are.
   redistributed.
 
 `python3 -m unittest tests.test_judge` forges bundles every way we could think of; each must be rejected.
+
+## Lab notes
+
+Dated notes on what the lab computed and learned, for later scientists and agents: [notes/](notes/README.md).
+Tools used in them: `tools/eliashberg.py`, `tools/pbe_hull.py`.
