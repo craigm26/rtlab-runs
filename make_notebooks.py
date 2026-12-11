@@ -10,7 +10,7 @@ sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 md = lambda s: {"cell_type": "markdown", "metadata": {}, "source": s.splitlines(True)}
 code = lambda s: {"cell_type": "code", "metadata": {"cellView": "form"}, "execution_count": None, "outputs": [], "source": s.splitlines(True)}
 git = lambda *a: subprocess.run(['git', *a], check=True, capture_output=True, text=True).stdout.strip()
-TIMES = {  # measured on Colab, 2026-12-10 (lab ledger); High-RAM is about 2.5 to 3 times faster for about 1.3 times the units
+TIMES = {  # measured on Colab, 2026-12-10 (lab ledger); High-RAM measured 2.1 to 2.4 times faster on grid 16 for 1.3 to 1.5 times the units
     'mgb2-grid-16': 'about 18 minutes on a standard CPU, 7 on High-RAM',
     'mgb2-grid-24': 'about 8 minutes on High-RAM (not yet timed on a standard CPU; expect about 25)',
     'mgb2-grid-32': 'about 12 minutes on High-RAM (not yet timed on a standard CPU; expect about 30)',

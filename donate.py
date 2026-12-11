@@ -12,7 +12,7 @@
     python3 donate.py status                  your preferences, this month's spending and your runs
 
 Machines: cpu (standard, 2 vCPU, about 0.08 units an hour) or cpu-highmem (High-RAM, 8 vCPU, about 0.26 units an
-hour, 2.5 to 3 times faster for about 1.3 times the units per run; measured 2026-12-10). GPUs are refused: these jobs
+hour, about twice as fast for about 1.3 to 1.5 times the units per run; measured 2026-12-10). GPUs are refused: these jobs
 run a CPU-only build of Quantum ESPRESSO, so a GPU would cost more and do nothing.
 
 Before the first run, log in to the official Colab CLI yourself (pip install google-colab-cli, then any

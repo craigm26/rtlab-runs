@@ -8,7 +8,7 @@ published material, and the board says which ones a second person has reproduced
 
 You need a Google account with Colab compute units (a paid Colab plan or Google AI Pro or Ultra). One run uses a CPU
 machine for 18 minutes to about an hour depending on the job (measured 2026-12-10: grid 16 took 18 min, grid 40 took 38 min,
-grid 48 took 59 min on a standard CPU), roughly 0.02 to 0.08 units. High-RAM runs 2.5 to 3 times faster for about 1.3 times the units.
+grid 48 took 59 min on a standard CPU), roughly 0.02 to 0.08 units. High-RAM runs about twice as fast for about 1.3 to 1.5 times the units (grid 16: 7 to 8 min instead of 18).
 
 | job | the question | state |
 |---|---|---|

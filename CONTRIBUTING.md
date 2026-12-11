@@ -11,7 +11,7 @@ involves money.
    Colab plan, or Google AI Pro or Ultra). A standard CPU machine is enough; no GPU.
 3. Press play on each step, top to bottom. Step 1 installs Quantum ESPRESSO and runs the calculation. The known-answer
    job took 18 minutes on a standard CPU machine and used about 0.02 compute units; grid 48 takes about an hour.
-   High-RAM (Runtime > Change runtime type) is 2.5 to 3 times faster for about 1.3 times the units.
+   High-RAM (Runtime > Change runtime type) is about twice as fast for about 1.3 to 1.5 times the units (grid 16: 7 to 8 minutes instead of 18).
 4. Step 3 downloads a result file (`.tgz`). Open it if you like: it holds the inputs, the program's raw output, the
    processor model and the run time.
 5. Attach it to a new submission: https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml.

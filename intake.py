@@ -24,6 +24,9 @@ REPO = 'craigm26/rtlab-runs'
 CAP = judge.MAX_ALL
 LAB = {'craigm26': 'rtlab-lab'}     # the lab's own account files as the lab, so it can never confirm a lab run
 LAB_NAME = 'RT Lab (Craig Merry, Colab)'
+LABELS = {'unconfirmed': ('Judge accepted; waits for a second account', 'fbca04'),
+          'confirmed': ('Two accounts agree within the limit', '0e8a16'),
+          'rejected': ('Judge refused the file', 'b60205')}
 ATTACH = re.compile(r'https://github\.com/(?:user-attachments/files|[\w.-]+/[\w.-]+/files)/\d+/[\w.-]+\.(?:tgz|tar\.gz)')
 PR_FILE = re.compile(r'^runs/([a-z0-9-]{3,40})/([\w.-]{1,80})\.(tgz|json)$')
 BOARD_SAYS = {'unconfirmed': 'is on the board as one run. It counts once a second person, on a different account, agrees within the job\'s limit.',
@@ -173,7 +176,9 @@ def main():
     if do_reply:
         gh(kind, 'comment', str(number), '-R', REPO, '--body', text)
         if kind == 'issue':
-            gh('issue', 'edit', str(number), '-R', REPO, '--add-label', 'rejected' if v['verdict'] == 'rejected' else v['verdict'])
+            label = v['verdict']
+            gh('label', 'create', label, '-R', REPO, '--force', '-d', LABELS[label][0], '-c', LABELS[label][1])
+            gh('issue', 'edit', str(number), '-R', REPO, '--add-label', label)
         if v['verdict'] != 'rejected' or (filed and state):
             gh(kind, 'close', str(number), '-R', REPO)
         print('replied')
