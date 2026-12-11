@@ -121,9 +121,31 @@
   "mgb2-grid-48": {
    "question": "Does the coupling in MgB2 settle when the electron grid goes from 40 to 48?",
    "material": "MgB2",
-   "state": "open",
+   "state": "needs a second run",
    "known_answer": false,
-   "runs": []
+   "runs": [
+    {
+     "file": "mgb2-grid-48-fd6c070809.tgz",
+     "donor": "RT Lab (Craig Merry, Colab)",
+     "verdict": "unconfirmed",
+     "job": "mgb2-grid-48",
+     "lambda": [
+      1.0287,
+      0.8054,
+      0.7494,
+      0.7101,
+      0.6759,
+      0.6455,
+      0.6185,
+      0.5944,
+      0.573,
+      0.5538
+     ],
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+     "total_seconds": 3448.9,
+     "finished": "2026-12-11T00:39Z"
+    }
+   ]
   }
  }
 }
