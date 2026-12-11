@@ -1,10 +1,56 @@
 {
+ "schema": "rtlab.runs-times.v1",
  "note": "Minutes per run on Colab, from the lab ledger (2026-12-10). measured: timed on that machine. estimate: scaled from a measured run of the same job on the other machine, and replaced once someone times it.",
  "jobs": {
-  "mgb2-grid-16": {"cpu": [18, "measured"], "cpu-highmem": [8, "measured"]},
-  "mgb2-grid-24": {"cpu": [25, "estimate"], "cpu-highmem": [8, "measured"]},
-  "mgb2-grid-32": {"cpu": [30, "estimate"], "cpu-highmem": [12, "measured"]},
-  "mgb2-grid-40": {"cpu": [38, "measured"], "cpu-highmem": [18, "estimate"]},
-  "mgb2-grid-48": {"cpu": [59, "measured"], "cpu-highmem": [27, "estimate"]}
+  "mgb2-grid-16": {
+   "cpu": [
+    18,
+    "measured"
+   ],
+   "cpu-highmem": [
+    8,
+    "measured"
+   ]
+  },
+  "mgb2-grid-24": {
+   "cpu": [
+    25,
+    "estimate"
+   ],
+   "cpu-highmem": [
+    8,
+    "measured"
+   ]
+  },
+  "mgb2-grid-32": {
+   "cpu": [
+    30,
+    "estimate"
+   ],
+   "cpu-highmem": [
+    12,
+    "measured"
+   ]
+  },
+  "mgb2-grid-40": {
+   "cpu": [
+    38,
+    "measured"
+   ],
+   "cpu-highmem": [
+    18,
+    "estimate"
+   ]
+  },
+  "mgb2-grid-48": {
+   "cpu": [
+    59,
+    "measured"
+   ],
+   "cpu-highmem": [
+    27,
+    "estimate"
+   ]
+  }
  }
 }
