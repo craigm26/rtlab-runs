@@ -4,13 +4,14 @@ RT Lab is one person's public notebook in the search for a superconductor that w
 normal pressure. Nothing here is claimed as found. Help comes in three forms. All of it is public, and none of it
 involves money.
 
-## 1. Donate a run (about twenty minutes, your own Colab units)
+## 1. Donate a run (twenty minutes to an hour, your own Colab units)
 
 1. Open the board: https://craigmerry.com/rtlab/#runs, or https://github.com/craigm26/rtlab-runs.
 2. Pick an open job and press its "Open in Colab" link. You need a Google account with Colab compute units (a paid
    Colab plan, or Google AI Pro or Ultra). A standard CPU machine is enough; no GPU.
 3. Press play on each step, top to bottom. Step 1 installs Quantum ESPRESSO and runs the calculation. The known-answer
-   job took 17 minutes on a standard CPU machine and used about 0.02 compute units.
+   job took 18 minutes on a standard CPU machine and used about 0.02 compute units; grid 48 takes about an hour.
+   High-RAM (Runtime > Change runtime type) is 2.5 to 3 times faster for about 1.3 times the units.
 4. Step 3 downloads a result file (`.tgz`). Open it if you like: it holds the inputs, the program's raw output, the
    processor model and the run time.
 5. Attach it to a new submission: https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml.

@@ -7,7 +7,8 @@ published material, and the board says which ones a second person has reproduced
 ## Donate a run
 
 You need a Google account with Colab compute units (a paid Colab plan or Google AI Pro or Ultra). One run uses a CPU
-machine for 10 to 30 minutes, roughly 0.02 to 0.1 units. The known-answer job took 17 minutes on a standard CPU machine (tested 2026-12-10).
+machine for 18 minutes to about an hour depending on the job (measured 2026-12-10: grid 16 took 18 min, grid 40 took 38 min,
+grid 48 took 59 min on a standard CPU), roughly 0.02 to 0.08 units. High-RAM runs 2.5 to 3 times faster for about 1.3 times the units.
 
 | job | the question | state |
 |---|---|---|
