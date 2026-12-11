@@ -28,6 +28,27 @@
      "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
      "total_seconds": 376.8,
      "finished": "2026-12-10T19:40Z"
+    },
+    {
+     "file": "mgb2-grid-16-83c6978986.tgz",
+     "donor": "RT Lab (Craig Merry, Colab)",
+     "verdict": "unconfirmed",
+     "job": "mgb2-grid-16",
+     "lambda": [
+      1.1978,
+      0.8488,
+      0.7623,
+      0.7063,
+      0.6698,
+      0.6425,
+      0.6187,
+      0.5966,
+      0.576,
+      0.5571
+     ],
+     "cpu": "Intel(R) Xeon(R) CPU @ 2.20GHz",
+     "total_seconds": 464.0,
+     "finished": "2026-12-11T00:49Z"
     }
    ]
   },
