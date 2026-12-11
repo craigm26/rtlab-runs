@@ -29,8 +29,22 @@ LABELS = {'unconfirmed': ('Judge accepted; waits for a second account', 'fbca04'
           'rejected': ('Judge refused the file', 'b60205')}
 ATTACH = re.compile(r'https://github\.com/(?:user-attachments/files|[\w.-]+/[\w.-]+/files)/\d+/[\w.-]+\.(?:tgz|tar\.gz)')
 PR_FILE = re.compile(r'^runs/([a-z0-9-]{3,40})/([\w.-]{1,80})\.(tgz|json)$')
-BOARD_SAYS = {'unconfirmed': 'is on the board as one run. It counts once a second person, on a different account, agrees within the job\'s limit.',
-              'confirmed': 'agrees with an independent run, so the job is now confirmed. That means two runs of the same recipe agree, not that the recipe is right.'}
+def board_says(state, others, mine_before):
+    """What this run changed, in one sentence. others: runs already on the job from other accounts;
+    mine_before: runs already on the job from this same account."""
+    if state == 'confirmed':
+        return ('agrees with a run from a different account, so the job is now confirmed. That means two runs of the '
+                'same recipe agree, not that the recipe is right.')
+    if state == 'disputed':
+        return ("differs from another run by more than the job's limit, so the job is now disputed and neither run "
+                'counts until the difference is found. I will compare the two files and reply here.')
+    if mine_before:
+        return ("is on the board, but this account already had a run on this job, and one account cannot confirm "
+                'itself. A run from a different account can.')
+    if others:
+        return "is on the board. It did not confirm the earlier run; see the job's state below."
+    return ("is the first run on this job. It counts once a second person, on a different account, agrees within the "
+            "job's limit.")
 
 
 def gh(*args):
@@ -113,7 +127,7 @@ def from_pr(number, tmp):
     return pr['author']['login'], name
 
 
-def reply_text(v, filed=None, state=None):
+def reply_text(v, filed=None, state=None, says=None):
     if v['verdict'] == 'rejected' and filed and state:
         return (f"Thank you. The file was filed as `runs/{v.get('job', '')}/{filed}`, but the board does not count it:\n\n> {v['why']}\n\n"
                 f"Job state: **{state}**. If you think this is wrong, reply here.")
@@ -125,7 +139,7 @@ def reply_text(v, filed=None, state=None):
     return (f"Thank you. The judge recomputed your result and accepted it.\n\n"
             f"- Job: `{v['job']}`\n- Coupling at the first four averaging widths: {rows}\n"
             f"- Machine: {v['cpu']}, {round((v.get('total_seconds') or 0) / 60)} minutes\n\n"
-            f"Filed as `runs/{v['job']}/{filed}`. Your run {BOARD_SAYS.get(state, BOARD_SAYS['unconfirmed'])} "
+            f"Filed as `runs/{v['job']}/{filed}`. Your run {says or board_says(state, 0, 0)} "
             + (f"Job state now: **{state}**. " if state else "(Dry run: nothing filed yet.) ")
             + "Computed model output, not a measurement.")
 
@@ -150,7 +164,7 @@ def main():
     v = judge.check(raw)
     sha = hashlib.sha256(raw.read_bytes()).hexdigest()
     print(json.dumps({kind: number, 'author': login, 'board_name': name, 'sha256': sha, **v}, indent=1))
-    filed = state = None
+    filed = state = says = None
     if v['verdict'] != 'rejected':
         dest = HERE / 'runs' / v['job']
         filed = f"{v['job']}-{sha[:10]}.tgz"
@@ -162,14 +176,17 @@ def main():
             (dest / filed).write_bytes(raw.read_bytes())
             (dest / filed).with_suffix('.json').write_text(json.dumps(
                 {'donor': LAB_NAME if login in LAB else name, 'identity': LAB.get(login, f'github:{login}'), kind: number}) + '\n')
+            ids = [json.loads(f.read_text())['identity'] for f in dest.glob('*.json') if f.name != Path(filed).with_suffix('.json').name]
+            me = LAB.get(login, f'github:{login}')
             b = judge.board()
             state = b['jobs'][v['job']]['state']
             mine = next(r for r in b['jobs'][v['job']]['runs'] if r['file'] == filed)
             v = {**v, 'verdict': mine['verdict'], **({'why': mine['why']} if 'why' in mine else {})}
+            says = board_says(state, sum(i != me for i in ids), sum(i == me for i in ids))
             subprocess.run(['git', 'add', f'runs/{v["job"]}', 'board.json'], cwd=HERE, check=True)
             subprocess.run(['git', 'commit', '-q', '-m', f'Run from {kind} #{number}: {v["job"]}, {mine["verdict"]}'], cwd=HERE, check=True)
             print(f'filed runs/{v["job"]}/{filed}; board says {v["job"]}: {state}; committed, not pushed')
-    text = reply_text(v, filed, state)
+    text = reply_text(v, filed, state, says)
     if kind == 'pr' and filed and state:
         text += '\n\nThis pull request is closed rather than merged: the file was filed by the intake script under its own name.'
     print('\n--- reply ---\n' + text)

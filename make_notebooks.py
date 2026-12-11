@@ -10,13 +10,14 @@ sha = lambda p: hashlib.sha256(Path(p).read_bytes()).hexdigest()
 md = lambda s: {"cell_type": "markdown", "metadata": {}, "source": s.splitlines(True)}
 code = lambda s: {"cell_type": "code", "metadata": {"cellView": "form"}, "execution_count": None, "outputs": [], "source": s.splitlines(True)}
 git = lambda *a: subprocess.run(['git', *a], check=True, capture_output=True, text=True).stdout.strip()
-TIMES = {  # measured on Colab, 2026-12-10 (lab ledger); High-RAM measured 2.1 to 2.4 times faster on grid 16 for 1.3 to 1.5 times the units
-    'mgb2-grid-16': 'about 18 minutes on a standard CPU, 7 on High-RAM',
-    'mgb2-grid-24': 'about 8 minutes on High-RAM (not yet timed on a standard CPU; expect about 25)',
-    'mgb2-grid-32': 'about 12 minutes on High-RAM (not yet timed on a standard CPU; expect about 30)',
-    'mgb2-grid-40': 'about 38 minutes on a standard CPU',
-    'mgb2-grid-48': 'about 1 hour on a standard CPU',
-}
+TIMES = json.loads(Path('times.json').read_text())['jobs']
+
+
+def when(job):
+    """'about 18 minutes on a standard CPU, 8 on High-RAM', saying which figures are estimates."""
+    (c, ck), (h, hk) = TIMES[job]['cpu'], TIMES[job]['cpu-highmem']
+    tag = lambda k: '' if k == 'measured' else ' (estimated)'
+    return f'about {c} minutes on a standard CPU{tag(ck)}, {h} on High-RAM{tag(hk)}'
 for jf in sorted(Path('jobs').glob('*.json')):
     j, job = json.loads(jf.read_text()), jf.stem
     if git('status', '--porcelain', '--', 'run.py', str(jf)):
@@ -32,7 +33,7 @@ for jf in sorted(Path('jobs').glob('*.json')):
 
 MgB₂ is a real superconductor, measured at 39 K. Its electrons pair up because the crystal's vibrations pull on them. This notebook computes how strong that pull is, using a standard physics program called Quantum ESPRESSO. {why}
 
-**What it uses:** a Colab CPU machine in your own account, on your own compute units, for {TIMES[job]}. No GPU is needed: the program uses only the CPU, so a GPU costs more and does nothing. For a faster run, choose Runtime > Change runtime type > High-RAM. Please use an account with a positive compute unit balance, because Google restricts distributed computing on free accounts.
+**What it uses:** a Colab CPU machine in your own account, on your own compute units, for {when(job)}. No GPU is needed: the program uses only the CPU, so a GPU costs more and does nothing. For a faster run, choose Runtime > Change runtime type > High-RAM. Please use an account with a positive compute unit balance, because Google restricts distributed computing on free accounts.
 
 **What it does not do:** it asks for no password, token or Drive access, and it sends nothing. At the end you get a file, and you decide whether to share it.
 
@@ -62,11 +63,12 @@ plt.tight_layout(); plt.show()
 """),
     code("""#@title 3. Download the result file
 from google.colab import files
+print('Your browser is saving', result.name, 'to its Downloads folder. Send that file in step 4.')
 files.download(str(result))
 """),
     md(f"""## 4. Send it back, if you want to
 
-Open [a new submission](https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{job}) and drag the file in. Issues are public, and so is your GitHub name there. On the board you can choose another name, or anonymous.
+Open [a new submission](https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{job}) and drag in the file from step 3 (in your Downloads folder, named `{job}-` and ending in `.tgz`). Issues are public, and so is your GitHub name there. On the board you can choose another name, or anonymous.
 
 The file holds the inputs, the program's raw output, the processor model and the run time. You can open it and look before you send it.
 

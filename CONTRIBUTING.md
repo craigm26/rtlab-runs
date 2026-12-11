@@ -2,9 +2,10 @@
 
 RT Lab is one person's public notebook in the search for a superconductor that works at room temperature (293 K) and
 normal pressure. Nothing here is claimed as found. Help comes in three forms. All of it is public, and none of it
-involves money.
+involves money: donors are not paid and the lab takes no payments. If the project ever earns money, it goes to
+humanitarian relief.
 
-## 1. Donate a run (twenty minutes to an hour, your own Colab units)
+## 1. Donate a run (8 minutes to an hour, your own Colab units)
 
 1. Open the board: https://craigmerry.com/rtlab/#runs, or https://github.com/craigm26/rtlab-runs.
 2. Pick an open job and press its "Open in Colab" link. You need a Google account with Colab compute units (a paid

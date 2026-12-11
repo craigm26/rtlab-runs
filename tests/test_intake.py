@@ -42,6 +42,14 @@ class Parsing(unittest.TestCase):
         self.assertEqual(intake.LAB['craigm26'], 'rtlab-lab')
 
 
+    def test_reply_says_what_changed(self):
+        self.assertIn('first run', intake.board_says('needs a second run', 0, 0))
+        self.assertIn('cannot confirm itself', intake.board_says('needs a second run', 0, 1))
+        self.assertIn('now confirmed', intake.board_says('confirmed', 1, 0))
+        self.assertIn('disputed', intake.board_says('disputed', 1, 0))
+        self.assertIn('did not confirm', intake.board_says('needs a second run', 1, 0))
+
+
 if __name__ == '__main__':
     unittest.main()
 
