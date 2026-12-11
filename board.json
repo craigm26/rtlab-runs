@@ -2,6 +2,25 @@
  "schema": "rtlab.board.v1",
  "note": "Computed model output, not measurements. Confirmed means two independent runs of the same recipe agree; it does not mean the recipe is right.",
  "jobs": {
+  "li2bh6-0gpa-q2": {
+   "question": "Does Li2BH6 hold together at ordinary pressure? Two published calculations disagree: the Alexandria database lists it as stable at 1 bar, and Sun et al. (Phys. Rev. B 113, 184501, 2026) find it unstable below 16 GPa.",
+   "material": "Li2BH6",
+   "state": "needs a second run",
+   "known_answer": false,
+   "runs": [
+    {
+     "file": "li2bh6-0gpa-q2-3558494379.tgz",
+     "donor": "RT Lab (Craig Merry, Colab)",
+     "verdict": "unstable",
+     "job": "li2bh6-0gpa-q2",
+     "lambda": null,
+     "lowest_cm1": -82.2,
+     "cpu": "AMD EPYC 7B12",
+     "total_seconds": 1893.4,
+     "finished": "2026-12-11T08:11Z"
+    }
+   ]
+  },
   "mgb2-grid-16": {
    "question": "Known answer. Does your run reproduce the lab's own MgB2 result?",
    "material": "MgB2",
