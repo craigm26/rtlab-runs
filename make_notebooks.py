@@ -18,6 +18,13 @@ def when(job):
     (c, ck), (h, hk) = TIMES[job]['cpu'], TIMES[job]['cpu-highmem']
     tag = lambda k: '' if k == 'measured' else ' (estimated)'
     return f'about {c} minutes on a standard CPU{tag(ck)}, {h} on High-RAM{tag(hk)}'
+def about(j):
+    if j.get('about'):
+        return j['about']
+    return ("MgB₂ is a real superconductor, measured at 39 K. Its electrons pair up because the crystal's vibrations "
+            "pull on them, and the question is how strong that pull is.")
+
+
 for jf in sorted(Path('jobs').glob('*.json')):
     j, job = json.loads(jf.read_text()), jf.stem
     if git('status', '--porcelain', '--', 'run.py', str(jf)):
@@ -27,11 +34,12 @@ for jf in sorted(Path('jobs').glob('*.json')):
         raise SystemExit(f'push {rev[:7]} before making notebooks: they fetch from that commit')
     why = ("The lab already has this answer, so your run tests whether the method gives the same result on another machine."
            if j['known'] else "The lab needs two people who do not know each other's answer to get the same number.")
+    why += (" Step 2 also prints the softest vibration it found." if j.get('recipe') == 'crystal' else '')
     cells = [md(f"""# Donate a run to RT Lab
 
 **The question:** {j['question']}
 
-MgB₂ is a real superconductor, measured at 39 K. Its electrons pair up because the crystal's vibrations pull on them. This notebook computes how strong that pull is, using a standard physics program called Quantum ESPRESSO. {why}
+{about(j)} This notebook computes it with a standard physics program called Quantum ESPRESSO. {why}
 
 **What it uses:** a Colab CPU machine in your own account, on your own compute units, for {when(job)}. No GPU is needed: the program uses only the CPU, so a GPU costs more and does nothing. For a faster run, choose Runtime > Change runtime type > High-RAM. Please use an account with a positive compute unit balance, because Google restricts distributed computing on free accounts.
 
@@ -60,6 +68,11 @@ a.fill_between(mev, a2f, color='#c8452c', lw=0); a.set(xlabel='vibration energy 
 b.plot(np.arange(1, 11) * .005, lam, 'o-', color='#1d1d1b'); b.set(xlabel='averaging width (Ry)', ylabel='total coupling', title='A settled answer would be a flat line'); b.set_ylim(0)
 for x in (a, b): x.spines[['top', 'right']].set_visible(False)
 plt.tight_layout(); plt.show()
+soft = []
+for blk in open(w + 'elph.out').read().split('Diagonalizing the dynamical matrix')[1:]:
+    f = sorted(float(x) for x in re.findall(r'freq \\(\\s*\\d+\\) =\\s*[-\\d.]+ \\[THz\\] =\\s*([-\\d.]+) \\[cm-1\\]', blk))
+    soft += f[3:] if re.search(r'q = \\(\\s*0\\.0+\\s+0\\.0+\\s+0\\.0+\\s*\\)', blk) else f
+print(f'Softest vibration: {min(soft):.0f} cm-1 (negative means the crystal is unstable there)')
 """),
     code("""#@title 3. Download the result file
 from google.colab import files
