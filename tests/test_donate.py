@@ -447,6 +447,9 @@ class DonateTests(unittest.TestCase):
         self.assertIn('files.download', all_code)
         self.assertIn('template=submit-run.yml', all_code)
         self.assertIn("https://submit.craigmerry.com/?job=", all_code)
+        self.assertIn('_rtlab_save_link_shown = True', all_code)
+        self.assertIn("globals().get('_rtlab_save_link_shown')", all_code)
+        self.assertIn('wait_seconds = 60 #@param', all_code)
         self.assertIn('runtime.unassign()', all_code)
         self.assertIn('TBE_RUNTIME_ADDR', all_code)
 
