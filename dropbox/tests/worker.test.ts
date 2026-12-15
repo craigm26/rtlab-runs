@@ -870,6 +870,11 @@ describe('UI, /api/jobs, and /healthz', () => {
     assert.equal(/@import/i.test(html), false);
     assert.equal(/fonts\.googleapis|cdn\.|unpkg\.|jsdelivr/i.test(html), false);
 
+    // Job cards include Open in Colab links in both picker and guide
+    assert.ok(html.includes('job-colab'));
+    assert.ok(html.includes('guide-jobs'));
+    assert.ok(html.includes("a.textContent = 'Open in Colab'"));
+
     // Inline script compiles cleanly without syntax errors
     const scriptMatch = /<script>([\s\S]*?)<\/script>/.exec(html);
     assert.ok(scriptMatch?.[1]);

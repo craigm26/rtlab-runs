@@ -93,10 +93,12 @@ h1{font-size:clamp(1.9rem,5vw,2.6rem);line-height:1.1;margin:28px 0 8px;letter-s
 .file-card{display:flex;align-items:center;gap:12px;padding:12px 14px;border-radius:10px;background:var(--film-light);border:1px solid var(--film-edge)}
 .file-card .name{font-family:var(--mono);font-size:.9rem;word-break:break-all;flex:1}
 .jobs{display:grid;gap:8px;margin-top:12px}
-.job{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:2px solid var(--film-edge);border-radius:10px;background:var(--film-pale);cursor:pointer}
+.job{display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap;padding:12px 14px;border:2px solid var(--film-edge);border-radius:10px;background:var(--film-pale);cursor:pointer}
 .job:hover{border-color:var(--film-deep)}
 .job input{margin-top:5px;width:18px;height:18px;accent-color:var(--cobalt)}
 .job.sel{border-color:var(--cobalt);background:var(--cobalt-soft)}
+.job-body{flex:1 1 220px;min-width:0}
+.job-colab{flex:0 0 auto;align-self:center;white-space:nowrap}
 .job .jid{font-family:var(--mono);font-size:.85rem;color:var(--ink-2)}
 .job .q{display:block}
 .pill{display:inline-block;font-size:.78rem;padding:1px 8px;border-radius:999px;background:var(--film-light);border:1px solid var(--film-edge);margin-left:6px}
@@ -211,7 +213,8 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
           <ol class="guide-steps">
             <li><strong>Check you have Colab compute units.</strong> They come with a paid Colab plan, Google AI Pro or Google AI Ultra. In Colab, <em>Runtime &rarr; View resources</em> shows your balance. One run takes about 0.03 of a unit.</li>
             <li><strong>Open the notebook</strong> for <span id="guide-job">a job that needs a run</span>:
-              <div class="row" style="margin-top:8px"><a id="guide-open" class="btn" target="_blank" rel="noopener" href="https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/mgb2-grid-24.ipynb">Open in Colab</a></div></li>
+              <div class="row" style="margin-top:8px"><a id="guide-open" class="btn" target="_blank" rel="noopener" href="https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/mgb2-grid-24.ipynb">Open in Colab</a></div>
+              <details id="guide-all-wrap" hidden><summary>Or pick another job</summary><div id="guide-jobs" class="jobs"></div></details></li>
             <li><strong>Press Runtime &rarr; Run all.</strong> Colab warns that the notebook is not from Google. It comes from the public <a href="https://github.com/${safeRepo}">rtlab-runs</a> repository, so choose <em>Run anyway</em>.</li>
             <li><strong>Wait for step 3.</strong> Keep the tab open. The notebook plots your result and saves a <code>.tgz</code> to your Downloads folder.</li>
             <li><strong>Come back here</strong> and drop that file above.</li>
@@ -379,6 +382,19 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
     $('submit-btn').disabled = state.sending || !ready || !$('attest-check').checked;
   }
 
+  function colabUrl(id){ return 'https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/' + encodeURIComponent(id) + '.ipynb'; }
+
+  function makeColabBtn(id){
+    var a = document.createElement('a');
+    a.className = 'btn btn-ghost job-colab';
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.href = colabUrl(id);
+    a.textContent = 'Open in Colab';
+    a.addEventListener('click', function(e){ e.stopPropagation(); });
+    return a;
+  }
+
   function renderJobs(){
     var box = $('jobs'); box.textContent = '';
     Object.keys(state.jobs).sort().forEach(function(id){
@@ -386,12 +402,12 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
       var lab = document.createElement('label'); lab.className = 'job' + (state.job === id ? ' sel' : '');
       var r = document.createElement('input'); r.type = 'radio'; r.name = 'job'; r.value = id; r.checked = state.job === id;
       r.addEventListener('change', function(){ chooseJob(id, false); });
-      var txt = document.createElement('span');
+      var txt = document.createElement('span'); txt.className = 'job-body';
       var q = document.createElement('span'); q.className = 'q'; q.textContent = j.question || id;
       var meta = document.createElement('span'); meta.className = 'jid'; meta.textContent = id;
       if (j.state){ var p = document.createElement('span'); p.className = 'pill'; p.textContent = j.state; meta.appendChild(p); }
       txt.appendChild(q); txt.appendChild(meta);
-      lab.appendChild(r); lab.appendChild(txt); box.appendChild(lab);
+      lab.appendChild(r); lab.appendChild(txt); lab.appendChild(makeColabBtn(id)); box.appendChild(lab);
     });
   }
 
@@ -576,7 +592,22 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
     if (!pick) return;
     var q = jobQuestion(pick);
     $('guide-job').textContent = pick + (q ? ' (' + q + ')' : '');
-    $('guide-open').href = 'https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/' + pick + '.ipynb';
+    $('guide-open').href = colabUrl(pick);
+    var gbox = $('guide-jobs');
+    if (gbox){
+      gbox.textContent = '';
+      ids.forEach(function(id){
+        var j = state.jobs[id] || {};
+        var row = document.createElement('div'); row.className = 'job'; row.style.cursor = 'default';
+        var txt = document.createElement('span'); txt.className = 'job-body';
+        var qs = document.createElement('span'); qs.className = 'q'; qs.textContent = j.question || id;
+        var meta = document.createElement('span'); meta.className = 'jid'; meta.textContent = id;
+        if (j.state){ var p = document.createElement('span'); p.className = 'pill'; p.textContent = j.state; meta.appendChild(p); }
+        txt.appendChild(qs); txt.appendChild(meta);
+        row.appendChild(txt); row.appendChild(makeColabBtn(id)); gbox.appendChild(row);
+      });
+      show($('guide-all-wrap'), ids.length > 1);
+    }
   }
 
   async function loadJobs(){
