@@ -33,8 +33,9 @@ Or pick a specific job directly:
 
 "About" means estimated from a run on the other machine ([times.json](times.json)). The live state of each job is in
 [board.json](board.json). Every per-job notebook also includes an optional disconnect cell at the end to stop billing
-automatically. Attach the downloaded `.tgz` to a
-[submission](https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml).
+automatically. Then drop the downloaded `.tgz` on **[submit.craigmerry.com](https://submit.craigmerry.com)** (sign in with
+GitHub; the page finds the job inside the file and shows the verdict), or attach it to a
+[GitHub issue](https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml) instead.
 
 ### 2. Donate expiring monthly Colab units automatically (`rtlab-donate`)
 

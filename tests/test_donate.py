@@ -446,6 +446,7 @@ class DonateTests(unittest.TestCase):
         self.assertIn('hashlib.sha256', all_code)
         self.assertIn('files.download', all_code)
         self.assertIn('template=submit-run.yml', all_code)
+        self.assertIn("https://submit.craigmerry.com/?job=", all_code)
         self.assertIn('runtime.unassign()', all_code)
         self.assertIn('TBE_RUNTIME_ADDR', all_code)
 

@@ -120,7 +120,9 @@ files.download(str(result))
 """),
         md(f"""## 4. Send it back, if you want to
 
-Open [a new submission](https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{job}) and drag in the file from step 3 (in your Downloads folder, named `{job}-` and ending in `.tgz`). Issues are public, and so is your GitHub name there. On the board you can choose another name, or anonymous.
+Open **[submit.craigmerry.com](https://submit.craigmerry.com/?job={job})**, sign in with GitHub, and drop in the file from step 3 (in your Downloads folder, named `{job}-` and ending in `.tgz`). The page checks it and shows the verdict in a few minutes. On the board you can choose a name, or anonymous.
+
+No GitHub sign-in on that page? [Send it as a GitHub issue](https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{job}) instead. Issues are public, and so is your GitHub name there.
 
 The file holds the inputs, the program's raw output, the processor model and the run time. You can open it and look before you send it.
 
@@ -248,18 +250,20 @@ result = run.main(f'/content/{JOB}.json', '/content/donor')
         code("#@title 3. See your result\n" + PLOT_CODE),
         code(f"""#@title 4. Download result & get submission link
 from google.colab import files
-submit_url = f'https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{{JOB}}'
+submit_url = f'https://submit.craigmerry.com/?job={{JOB}}'
 print('Saving', result.name, 'to your browser Downloads folder...')
 files.download(str(result))
+issue_url = f'https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{{JOB}}'
 print('\\nSubmit your result file here (drag in ' + result.name + '):')
 print(submit_url)
+print('No GitHub sign-in on that page? Send it as a GitHub issue instead:', issue_url)
 try:
     import html
     from IPython.display import HTML, display
     display(HTML(
         f'<p style="font-size:1.05em"><strong>Next step:</strong> '
-        f'<a href="{{html.escape(submit_url, quote=True)}}" target="_blank" rel="noopener">Open prefilled submission for {{html.escape(JOB)}}</a> '
-        f'and drag in <code>{{html.escape(result.name)}}</code> from your Downloads folder.</p>'
+        f'<a href="{{html.escape(submit_url, quote=True)}}" target="_blank" rel="noopener">Open the RT Lab dropbox for {{html.escape(JOB)}}</a>, '
+        f'sign in with GitHub and drop in <code>{{html.escape(result.name)}}</code> from your Downloads folder.</p>'
     ))
 except Exception:
     pass
