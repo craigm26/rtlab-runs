@@ -47,9 +47,11 @@ else:
 UNASSIGN_BODY = """import os, time, urllib.request
 if not auto_disconnect:
     print('auto_disconnect is off; remember to choose Runtime -> Disconnect and delete runtime when done.')
+elif not globals().get('_rtlab_save_link_shown'):
+    print('Skipping auto-disconnect because the Save link from the previous step did not render; save your .tgz first, then choose Runtime -> Disconnect and delete runtime.')
 else:
     if wait_seconds > 0:
-        print(f'Waiting {wait_seconds}s so your browser finishes saving the .tgz before disconnecting...')
+        print(f'Waiting {wait_seconds}s so your browser finishes saving the .tgz before disconnecting (the Save link above also works after disconnect)...')
         time.sleep(wait_seconds)
     try:
         from google.colab import runtime
@@ -117,11 +119,13 @@ result = run.main('/content/{job}.json', '/content/donor')
 import base64, html
 from IPython.display import HTML, display
 from google.colab import files
+_rtlab_save_link_shown = False
 # A save link that carries the file itself, so it still works if the download below stalls or the runtime disconnects.
 _b64 = base64.b64encode(result.read_bytes()).decode()
 display(HTML(f'<p style="font-size:1.1em"><a download="{html.escape(result.name, quote=True)}" href="data:application/gzip;base64,{_b64}" '
              f'style="padding:8px 14px;border-radius:999px;background:#17210f;color:#edf1dc;text-decoration:none;font-weight:700">'
              f'Save {html.escape(result.name)}</a> &nbsp;If it did not download by itself, click this. It works even after the runtime disconnects.</p>'))
+_rtlab_save_link_shown = True
 print('Your browser is saving', result.name, 'to its Downloads folder. Send that file in step 4.')
 files.download(str(result))
 """),
@@ -137,7 +141,7 @@ Run the optional disconnect cell below (or choose **Runtime → Disconnect and d
         code(
             "#@title 4b. Disconnect runtime and stop billing (optional)\n"
             "auto_disconnect = True #@param {type:\"boolean\"}\n"
-            "wait_seconds = 15 #@param {type:\"integer\"}\n"
+            "wait_seconds = 60 #@param {type:\"integer\"}\n"
             + UNASSIGN_BODY
         ),
     ]
@@ -258,6 +262,7 @@ result = run.main(f'/content/{JOB}.json', '/content/donor')
         code(f"""#@title 4. Download result & get submission link
 import base64
 from google.colab import files
+_rtlab_save_link_shown = False
 submit_url = f'https://submit.craigmerry.com/?job={{JOB}}'
 try:
     import html as _h
@@ -267,6 +272,7 @@ try:
     _d(_H(f'<p style="font-size:1.1em"><a download="{{_h.escape(result.name, quote=True)}}" href="data:application/gzip;base64,{{_b64}}" '
           f'style="padding:8px 14px;border-radius:999px;background:#17210f;color:#edf1dc;text-decoration:none;font-weight:700">'
           f'Save {{_h.escape(result.name)}}</a> &nbsp;If it did not download by itself, click this. It works even after the runtime disconnects.</p>'))
+    _rtlab_save_link_shown = True
 except Exception:
     pass
 print('Saving', result.name, 'to your browser Downloads folder...')
@@ -288,7 +294,7 @@ except Exception:
 """),
         code(
             "#@title 5. Disconnect runtime and stop billing\n"
-            "wait_seconds = 15 #@param {type:\"integer\"}\n"
+            "wait_seconds = 60 #@param {type:\"integer\"}\n"
             "auto_disconnect = bool(globals().get('auto_disconnect', True))\n"
             + UNASSIGN_BODY
         ),
