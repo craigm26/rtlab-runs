@@ -225,11 +225,18 @@ class _NoRedirect(urllib.request.HTTPRedirectHandler):
         raise urllib.error.HTTPError(req.full_url, code, f'unexpected redirect to {newurl}', headers, fp)
 
 
+# Cloudflare's Browser Integrity Check answers 403 to Python's default "Python-urllib/x.y" user agent.
+DROPBOX_USER_AGENT = 'rtlab-intake/1.0 (+https://github.com/craigm26/rtlab-runs)'
+
+
 def _dropbox_opener(base=''):
     host = (urllib.parse.urlsplit(base).hostname or '').lower()
     if host in ('127.0.0.1', 'localhost'):
-        return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
-    return urllib.request.build_opener(_NoRedirect)
+        opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+    else:
+        opener = urllib.request.build_opener(_NoRedirect)
+    opener.addheaders = [('User-Agent', DROPBOX_USER_AGENT)]
+    return opener
 
 
 def _validate_base_url(raw, env_name='DROPBOX_BASE_URL'):

@@ -680,3 +680,14 @@ class DropboxFlow(unittest.TestCase):
 
 if __name__ == '__main__':
     unittest.main()
+
+
+class DropboxUserAgent(unittest.TestCase):
+    """Cloudflare's Browser Integrity Check refuses Python's default user agent with 403."""
+
+    def test_dropbox_requests_never_send_python_urllib(self):
+        import intake
+        for base in ('https://submit.craigmerry.com', 'http://127.0.0.1:8787'):
+            headers = dict(intake._dropbox_opener(base).addheaders)
+            self.assertEqual(headers.get('User-Agent'), intake.DROPBOX_USER_AGENT)
+            self.assertFalse(any('python-urllib' in v.lower() for v in headers.values()))
