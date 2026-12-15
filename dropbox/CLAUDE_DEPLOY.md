@@ -37,6 +37,7 @@ cd /home/craigm26/projects/craigm26/rtlab-runs
 python3 -m unittest discover -s tests
 ```
 All commands must exit `0` (`11/11` Worker tests, `93/93` Python tests, clean `tsc --noEmit`).
+`npm run typecheck` first generates the Worker runtime types into the git-ignored `.wrangler/types/` (`npm run types`); without them `tsc` cannot find `HeadersInit`.
 
 ### Step 2: Check Wrangler auth, Cloudflare zone, and create R2 bucket
 ```bash
@@ -96,7 +97,7 @@ If `craigmerry.com` is an active Cloudflare zone, uncomment the `routes` block i
     { "pattern": "submit.craigmerry.com", "custom_domain": true }
   ]
 ```
-Then deploy:
+Then deploy (if wrangler stops on `workers/scripts/rtlab-dropbox/subdomain` with code 10013, the Worker version is still uploaded: attach the domain with `PUT /accounts/{account_id}/workers/domains`, body `{hostname, service, zone_id, environment: "production"}`, which is what happened on 2026-12-15):
 ```bash
 cd /home/craigm26/projects/craigm26/rtlab-runs/dropbox
 npx wrangler deploy

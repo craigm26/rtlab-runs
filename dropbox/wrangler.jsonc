@@ -3,7 +3,7 @@
   "name": "rtlab-dropbox",
   "main": "src/index.ts",
   "compatibility_date": "2026-12-15",
-  "workers_dev": true,
+  "workers_dev": false, // served only at submit.craigmerry.com; the workers.dev subdomain call failed with 10013
   "observability": {
     "enabled": true,
     "head_sampling_rate": 0.1
@@ -25,9 +25,9 @@
       "binding": "RTLAB_BUNDLES",
       "bucket_name": "rtlab-bundles"
     }
+  ],
+  // craigmerry.com is a Cloudflare zone since 2026-12-15.
+  "routes": [
+    { "pattern": "submit.craigmerry.com", "custom_domain": true }
   ]
-  // Uncomment after attaching the craigmerry.com zone in Cloudflare:
-  // "routes": [
-  //   { "pattern": "submit.craigmerry.com", "custom_domain": true }
-  // ]
 }
