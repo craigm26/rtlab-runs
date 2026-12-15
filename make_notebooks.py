@@ -114,7 +114,14 @@ result = run.main('/content/{job}.json', '/content/donor')
 """),
         code("#@title 2. See your result\n" + PLOT_CODE),
         code("""#@title 3. Download the result file
+import base64, html
+from IPython.display import HTML, display
 from google.colab import files
+# A save link that carries the file itself, so it still works if the download below stalls or the runtime disconnects.
+_b64 = base64.b64encode(result.read_bytes()).decode()
+display(HTML(f'<p style="font-size:1.1em"><a download="{html.escape(result.name, quote=True)}" href="data:application/gzip;base64,{_b64}" '
+             f'style="padding:8px 14px;border-radius:999px;background:#17210f;color:#edf1dc;text-decoration:none;font-weight:700">'
+             f'Save {html.escape(result.name)}</a> &nbsp;If it did not download by itself, click this. It works even after the runtime disconnects.</p>'))
 print('Your browser is saving', result.name, 'to its Downloads folder. Send that file in step 4.')
 files.download(str(result))
 """),
@@ -249,8 +256,19 @@ result = run.main(f'/content/{JOB}.json', '/content/donor')
 """),
         code("#@title 3. See your result\n" + PLOT_CODE),
         code(f"""#@title 4. Download result & get submission link
+import base64
 from google.colab import files
 submit_url = f'https://submit.craigmerry.com/?job={{JOB}}'
+try:
+    import html as _h
+    from IPython.display import HTML as _H, display as _d
+    # A save link that carries the file itself, so it still works if the download stalls or the runtime disconnects.
+    _b64 = base64.b64encode(result.read_bytes()).decode()
+    _d(_H(f'<p style="font-size:1.1em"><a download="{{_h.escape(result.name, quote=True)}}" href="data:application/gzip;base64,{{_b64}}" '
+          f'style="padding:8px 14px;border-radius:999px;background:#17210f;color:#edf1dc;text-decoration:none;font-weight:700">'
+          f'Save {{_h.escape(result.name)}}</a> &nbsp;If it did not download by itself, click this. It works even after the runtime disconnects.</p>'))
+except Exception:
+    pass
 print('Saving', result.name, 'to your browser Downloads folder...')
 files.download(str(result))
 issue_url = f'https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{{JOB}}'
