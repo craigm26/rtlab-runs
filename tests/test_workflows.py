@@ -52,6 +52,7 @@ class WorkflowsAndTemplates(unittest.TestCase):
         if d is not None:
             triggers = d.get('on', d.get(True))
             self.assertEqual(set(triggers['pull_request_target']['types']), {'opened', 'reopened', 'synchronize'})
+            self.assertEqual(triggers['pull_request_target']['paths'], ['runs/**'])
             self.assertTrue({'opened', 'edited'}.issubset(set(triggers['issues']['types'])))
             self.assertIn('workflow_dispatch', triggers)
             self.assertFalse(d['concurrency']['cancel-in-progress'])
