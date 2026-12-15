@@ -1,0 +1,33 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "rtlab-dropbox",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  "workers_dev": true,
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 0.1
+  },
+  // Non-secret runtime configuration.
+  // Secrets MUST be provisioned via `wrangler secret put` (never committed here):
+  //   GITHUB_CLIENT_ID
+  //   GITHUB_CLIENT_SECRET
+  //   SESSION_SECRET
+  //   GITHUB_DISPATCH_TOKEN
+  //   DROPBOX_SHARED_SECRET
+  "vars": {
+    "GITHUB_REPO": "craigm26/rtlab-runs",
+    "PUBLIC_BASE_URL": "https://submit.craigmerry.com",
+    "BOARD_JSON_URL": "https://raw.githubusercontent.com/craigm26/rtlab-runs/main/board.json"
+  },
+  "r2_buckets": [
+    {
+      "binding": "RTLAB_BUNDLES",
+      "bucket_name": "rtlab-bundles"
+    }
+  ]
+  // Uncomment after attaching the craigmerry.com zone in Cloudflare:
+  // "routes": [
+  //   { "pattern": "submit.craigmerry.com", "custom_domain": true }
+  // ]
+}

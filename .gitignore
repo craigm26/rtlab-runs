@@ -1,3 +1,5 @@
 __pycache__/
 *.pyc
 nomad/
+dropbox/node_modules/
+dropbox/.wrangler/

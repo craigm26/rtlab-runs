@@ -1,29 +1,34 @@
 #!/usr/bin/env python3
-"""Take in a donated run, from an issue (people, in a browser) or a pull request (agents, or anyone with gh).
+"""Take in a donated run, from an issue (people, in a browser), a pull request (agents, or anyone with gh),
+or the Cloudflare Worker + R2 web dropbox.
 
     python3 intake.py issue N               dry run: fetch, judge, print what would be filed and the reply
     python3 intake.py pr N                  the same for a pull request
+    python3 intake.py dropbox JOB/SHA256    the same for a dropbox upload (requires DROPBOX_BASE_URL + DROPBOX_SHARED_SECRET)
     ... --file                              also file the bundle under runs/, rebuild board.json, commit (no push)
     ... --file --push                       also push the commit (with safe pull --rebase retry on conflict)
-    ... --file --reply                      also reply, label, and close the issue or pull request
+    ... --file --reply                      also reply, label, and close the issue/PR (or POST signed verdict to dropbox)
     ... --if-run-pr                         for PRs: skip silently if the PR does not touch runs/ or look like a run
 
-Needs the gh CLI, logged in (or GITHUB_TOKEN / GH_TOKEN in GitHub Actions). Nothing in a bundle is executed and a pull
-request is never checked out or merged: its two files are fetched by commit SHA, judged, and filed by this script under
-a name made from the bundle's sha256. The identity is the GitHub login that opened the issue or pull request, so one
-account never confirms itself, and the lab's own account counts as the lab.
+Needs the gh CLI, logged in (or GITHUB_TOKEN / GH_TOKEN in GitHub Actions) for issue/pr modes, or DROPBOX_BASE_URL and
+DROPBOX_SHARED_SECRET for dropbox mode. Nothing in a bundle is executed and a pull request is never checked out or merged:
+its two files are fetched by commit SHA, judged, and filed by this script under a name made from the bundle's sha256. The
+identity is the GitHub login that opened the issue, pull request, or dropbox upload, so one account never confirms itself,
+and the lab's own account counts as the lab.
 
 A pull request must add exactly two files and change nothing else:
     runs/<job>/<anything>.tgz     the result file the notebook or donate.py made
     runs/<job>/<same>.json        {"donor": "name for the board, or empty", "ran_in_own_account": true, "license": "CC-BY-4.0"}
 """
-import hashlib, json, os, re, shutil, subprocess, sys, tempfile, urllib.request
+import hashlib, hmac, json, os, re, shutil, subprocess, sys, tempfile, time, urllib.error, urllib.parse, urllib.request
 from pathlib import Path
 import judge
 
 HERE = Path(__file__).resolve().parent
 REPO = os.environ.get('GITHUB_REPOSITORY') or 'craigm26/rtlab-runs'
 CAP = judge.MAX_ALL
+DROPBOX_META_CAP = 8192
+EMPTY_SHA256 = hashlib.sha256(b'').hexdigest()
 LAB = {'craigm26': 'rtlab-lab'}     # the lab's own account files as the lab, so it can never confirm a lab run
 LAB_NAME = 'RT Lab (Craig Merry, Colab)'
 LABELS = {'unconfirmed': ('Judge accepted; waits for a second account', 'fbca04'),
@@ -35,10 +40,16 @@ ATTACH = re.compile(r'https://github\.com/(?:user-attachments/files|[\w.-]+/[\w.
 PR_FILE = re.compile(r'^runs/([a-z0-9-]{3,40})/([\w.-]{1,80})\.(tgz|json)$')
 SLUG = re.compile(r'^[\w.-]{1,100}$')
 SHA40 = re.compile(r'^[0-9a-f]{40}$')
+DROPBOX_ID = re.compile(r'\A([a-z0-9-]{3,40})/([0-9a-f]{64})\Z')
+GITHUB_LOGIN = re.compile(r'\A[A-Za-z0-9-]{1,39}\Z')
 
 
 class SkipIntake(Exception):
     """Non-error skip (already closed, or non-run pull request with --if-run-pr)."""
+
+
+class ConfigError(ValueError):
+    """Missing or invalid runtime configuration (e.g. DROPBOX_BASE_URL / DROPBOX_SHARED_SECRET)."""
 
 
 def job_agree_within(job_id):
@@ -209,6 +220,167 @@ def from_pr(number, tmp, if_run_pr=False):
     return pr['author']['login'], name
 
 
+class _NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        raise urllib.error.HTTPError(req.full_url, code, f'unexpected redirect to {newurl}', headers, fp)
+
+
+def _dropbox_opener(base=''):
+    host = (urllib.parse.urlsplit(base).hostname or '').lower()
+    if host in ('127.0.0.1', 'localhost'):
+        return urllib.request.build_opener(urllib.request.ProxyHandler({}), _NoRedirect)
+    return urllib.request.build_opener(_NoRedirect)
+
+
+def _validate_base_url(raw, env_name='DROPBOX_BASE_URL'):
+    """Validate an origin URL: https://, or http://127.0.0.1 / http://localhost for local tests."""
+    url = ('' if raw is None else str(raw)).strip().rstrip('/')
+    if not url:
+        raise ConfigError(f'{env_name} is not set')
+    if any(ord(c) <= 0x20 or ord(c) == 0x7f for c in url):
+        raise ConfigError(f'{env_name} contains invalid whitespace or control characters')
+    p = urllib.parse.urlsplit(url)
+    try:
+        _ = p.port
+    except ValueError as e:
+        raise ConfigError(f'{env_name} has an invalid port: {e}') from e
+    if p.username or p.password or p.path or p.query or p.fragment:
+        raise ConfigError(f'{env_name} must be an origin URL without credentials, path, query, or fragment')
+    host = (p.hostname or '').lower()
+    if p.scheme == 'https':
+        if not host:
+            raise ConfigError(f'{env_name} must include a host')
+    elif p.scheme == 'http':
+        if host not in ('127.0.0.1', 'localhost'):
+            raise ConfigError(f'{env_name} must use https:// (http:// is allowed only for 127.0.0.1 or localhost)')
+    else:
+        raise ConfigError(f'{env_name} must use https:// (or http://127.0.0.1 / http://localhost for local tests)')
+    return url
+
+
+def dropbox_base_url(raw=None):
+    return _validate_base_url(os.environ.get('DROPBOX_BASE_URL', '') if raw is None else raw, 'DROPBOX_BASE_URL')
+
+
+def dropbox_secret(raw=None):
+    secret = os.environ.get('DROPBOX_SHARED_SECRET', '') if raw is None else raw
+    if not isinstance(secret, str) or not secret:
+        raise ConfigError('DROPBOX_SHARED_SECRET is not set')
+    return secret
+
+
+def parse_dropbox_id(raw):
+    """Strictly validate '<job>/<sha256>' against ^[a-z0-9-]{3,40}/[0-9a-f]{64}$ (zero SSRF or path traversal)."""
+    if not isinstance(raw, str):
+        raise ValueError('dropbox id must match <job>/<64-hex-sha256>')
+    m = DROPBOX_ID.fullmatch(raw)
+    if not m:
+        raise ValueError('dropbox id must match <job>/<64-hex-sha256>')
+    return m.group(1), m.group(2)
+
+
+def sign_dropbox_request(method, pathname, body=b'', secret=None, timestamp=None):
+    """Build HMAC-SHA256 headers for Cloudflare Worker /internal/* endpoints."""
+    sec = dropbox_secret(secret)
+    ts = str(int(time.time()) if timestamp is None else int(timestamp))
+    raw = body.encode('utf-8') if isinstance(body, str) else bytes(body)
+    body_sha256 = hashlib.sha256(raw).hexdigest()
+    canonical = f'{method.upper()}\n{pathname}\n{ts}\n{body_sha256}'
+    sig = hmac.new(sec.encode('utf-8'), canonical.encode('utf-8'), hashlib.sha256).hexdigest()
+    return {'X-RTLab-Timestamp': ts, 'X-RTLab-Signature': sig}
+
+
+def dropbox_meta(text, expected_job, expected_sha):
+    """Validate dropbox upload metadata JSON and return (github_login, board_name)."""
+    meta = json.loads(text)
+    if not isinstance(meta, dict):
+        raise ValueError('dropbox metadata must be a JSON object')
+    if meta.get('ran_in_own_account') is not True or meta.get('license') != 'CC-BY-4.0':
+        raise ValueError('dropbox metadata must say "ran_in_own_account": true and "license": "CC-BY-4.0"')
+    if meta.get('job') != expected_job:
+        raise ValueError('dropbox metadata job does not match requested id')
+    if meta.get('sha256') != expected_sha:
+        raise ValueError('dropbox metadata sha256 does not match requested id')
+    login = meta.get('github_login')
+    if not isinstance(login, str) or not GITHUB_LOGIN.fullmatch(login):
+        raise ValueError('dropbox metadata github_login is missing or invalid')
+    if 'donor' not in meta or not isinstance(meta['donor'], str):
+        raise ValueError('dropbox metadata donor must be a string')
+    return login, board_name(meta['donor'])
+
+
+def _dropbox_get_bytes(base, pathname, secret, cap=DROPBOX_META_CAP):
+    headers = {'User-Agent': 'rtlab-runs-intake', **sign_dropbox_request('GET', pathname, b'', secret=secret)}
+    req = urllib.request.Request(base + pathname, headers=headers, method='GET')
+    chunks = []
+    n = 0
+    with _dropbox_opener(base).open(req, timeout=60) as r:
+        while chunk := r.read(1 << 16):
+            n += len(chunk)
+            if n > cap:
+                raise ValueError(f'dropbox response exceeded {cap} byte cap')
+            chunks.append(chunk)
+    return b''.join(chunks)
+
+
+def _dropbox_get_file(base, pathname, secret, dest, cap=CAP):
+    headers = {'User-Agent': 'rtlab-runs-intake', **sign_dropbox_request('GET', pathname, b'', secret=secret)}
+    req = urllib.request.Request(base + pathname, headers=headers, method='GET')
+    h = hashlib.sha256()
+    n = 0
+    with _dropbox_opener(base).open(req, timeout=60) as r, open(dest, 'wb') as f:
+        while chunk := r.read(1 << 16):
+            n += len(chunk)
+            if n > cap:
+                raise ValueError('the file is larger than any real result file')
+            h.update(chunk)
+            f.write(chunk)
+    return h.hexdigest()
+
+
+def from_dropbox(dropbox_id, tmp, base_url=None, secret=None):
+    """Fetch and verify metadata + bundle from the HMAC-authenticated Cloudflare Worker dropbox."""
+    job, expected_sha = parse_dropbox_id(dropbox_id)
+    base = dropbox_base_url(base_url)
+    sec = dropbox_secret(secret)
+    if not (HERE / 'jobs' / f'{job}.json').exists():
+        raise ValueError('no such job')
+    meta_bytes = _dropbox_get_bytes(base, f'/internal/meta/{job}/{expected_sha}', sec, cap=DROPBOX_META_CAP)
+    login, name = dropbox_meta(meta_bytes.decode('utf-8'), expected_job=job, expected_sha=expected_sha)
+    dest = tmp / 'bundle.tgz'
+    actual_sha = _dropbox_get_file(base, f'/internal/bundle/{job}/{expected_sha}', sec, dest, cap=CAP)
+    if not hmac.compare_digest(actual_sha, expected_sha):
+        dest.unlink(missing_ok=True)
+        raise ValueError(f'downloaded bundle sha256 mismatch: expected {expected_sha}, got {actual_sha}')
+    return login, name
+
+
+def post_verdict(job, sha256, verdict, job_state, filed, summary, r2_public, base_url=None, secret=None):
+    """POST HMAC-signed verdict JSON to ${DROPBOX_BASE_URL}/internal/verdict."""
+    job, sha256 = parse_dropbox_id(f'{job}/{sha256}')
+    base = dropbox_base_url(base_url)
+    sec = dropbox_secret(secret)
+    pathname = '/internal/verdict'
+    payload = {
+        'job': job,
+        'sha256': sha256,
+        'verdict': verdict,
+        'job_state': job_state,
+        'filed': filed,
+        'summary': summary,
+        'r2_public': bool(r2_public),
+    }
+    body = json.dumps(payload, separators=(',', ':')).encode('utf-8')
+    headers = {
+        'User-Agent': 'rtlab-runs-intake',
+        'Content-Type': 'application/json',
+        **sign_dropbox_request('POST', pathname, body, secret=sec),
+    }
+    req = urllib.request.Request(base + pathname, data=body, headers=headers, method='POST')
+    with _dropbox_opener(base).open(req, timeout=60) as r:
+        return r.read(DROPBOX_META_CAP)
+
+
 def reply_text(v, filed=None, state=None, says=None, agree_within=None):
     if v['verdict'] == 'rejected' and filed and state:
         return (f"Thank you. The file was filed as `runs/{v.get('job', '')}/{filed}`, but the board does not count it:\n\n> {v['why']}\n\n"
@@ -261,18 +433,22 @@ def post_comment_once(kind, number, body):
     return True
 
 
-def _apply_file_and_board(v, raw_bytes, filed, meta_json, me):
-    """Write the two run files, rebuild board.json, and return (updated_v, state, says)."""
+def _apply_file_and_board(v, raw_bytes, filed, meta_json, me, store_tgz=True):
+    """Write the run file(s), rebuild board.json, and return (updated_v, state, says)."""
     job = v['job']
     dest = HERE / 'runs' / job
     dest.mkdir(parents=True, exist_ok=True)
-    (dest / filed).write_bytes(raw_bytes)
+    if store_tgz:
+        (dest / filed).write_bytes(raw_bytes)
     (dest / filed).with_suffix('.json').write_text(meta_json)
     ids = [json.loads(f.read_text())['identity'] for f in dest.glob('*.json') if f.name != Path(filed).with_suffix('.json').name]
     b = judge.board()
     state = b['jobs'][job]['state']
-    mine = next(r for r in b['jobs'][job]['runs'] if r['file'] == filed)
-    updated_v = {**v, 'verdict': mine['verdict'], **({'why': mine['why']} if 'why' in mine else {})}
+    if store_tgz:
+        mine = next(r for r in b['jobs'][job]['runs'] if r['file'] == filed)
+        updated_v = {**v, 'verdict': mine['verdict'], **({'why': mine['why']} if 'why' in mine else {})}
+    else:
+        updated_v = dict(v)
     is_unstable = updated_v['verdict'] in ('unstable', 'confirmed unstable') or (updated_v.get('lambda') is None and 'lowest_cm1' in updated_v)
     says = board_says(state, sum(i != me for i in ids), sum(i == me for i in ids),
                       agree_within=job_agree_within(job), unstable=is_unstable)
@@ -286,11 +462,19 @@ class DuplicateRun(Exception):
         super().__init__(f'runs/{job}/{filed} already filed by another submission')
 
 
-def commit_and_maybe_push(kind, number, v, raw_bytes, filed, meta_json, me, do_push=False, max_retries=3):
+def _source_label(kind, number):
+    if kind == 'dropbox' and isinstance(number, str) and '/' in number:
+        job, sha = number.split('/', 1)
+        return f'dropbox {job}/{sha[:10]}'
+    return f'{kind} #{number}'
+
+
+def commit_and_maybe_push(kind, number, v, raw_bytes, filed, meta_json, me, do_push=False, max_retries=3, store_tgz=True):
     """File run + rebuild board.json + commit, and optionally push with safe pull --rebase / board rebuild retry."""
     job = v['job']
-    updated_v, state, says = _apply_file_and_board(v, raw_bytes, filed, meta_json, me)
-    msg = f'Run from {kind} #{number}: {job}, {updated_v["verdict"]}'
+    src = _source_label(kind, number)
+    updated_v, state, says = _apply_file_and_board(v, raw_bytes, filed, meta_json, me, store_tgz=store_tgz)
+    msg = f'Run from {src}: {job}, {updated_v["verdict"]}'
     git('add', f'runs/{job}', 'board.json')
     git(*git_identity_args(), 'commit', '-q', '-m', msg)
     if not do_push:
@@ -307,25 +491,25 @@ def commit_and_maybe_push(kind, number, v, raw_bytes, filed, meta_json, me, do_p
             raise RuntimeError(f'git push failed after {max_retries} attempts: {res.stderr.strip()[:200]}')
         rb = git('pull', '--rebase', 'origin', branch, check=False)
         if rb.returncode == 0:
-            updated_v, state, says = _apply_file_and_board(v, raw_bytes, filed, meta_json, me)
+            updated_v, state, says = _apply_file_and_board(v, raw_bytes, filed, meta_json, me, store_tgz=store_tgz)
             if git('status', '--porcelain', 'board.json', check=False).stdout.strip():
                 git('add', 'board.json')
                 git(*git_identity_args(), 'commit', '--amend', '-q', '-m',
-                    f'Run from {kind} #{number}: {job}, {updated_v["verdict"]}')
+                    f'Run from {src}: {job}, {updated_v["verdict"]}')
         else:
             git('rebase', '--abort', check=False)
             git('fetch', 'origin', branch)
             git('reset', '--hard', f'origin/{branch}')
             target = HERE / 'runs' / job / filed
-            if target.exists():
-                sidecar = target.with_suffix('.json')
+            sidecar = target.with_suffix('.json')
+            if target.exists() or (not store_tgz and sidecar.exists()):
                 existing = json.loads(sidecar.read_text()) if sidecar.exists() else {}
                 if existing.get(kind) == number:
                     return updated_v, state, says, True
                 raise DuplicateRun(job, filed)
-            updated_v, state, says = _apply_file_and_board(v, raw_bytes, filed, meta_json, me)
+            updated_v, state, says = _apply_file_and_board(v, raw_bytes, filed, meta_json, me, store_tgz=store_tgz)
             git('add', f'runs/{job}', 'board.json')
-            git(*git_identity_args(), 'commit', '-q', '-m', f'Run from {kind} #{number}: {job}, {updated_v["verdict"]}')
+            git(*git_identity_args(), 'commit', '-q', '-m', f'Run from {src}: {job}, {updated_v["verdict"]}')
     return updated_v, state, says, True
 
 
@@ -344,23 +528,59 @@ def main(argv=None):
     args = sys.argv[1:] if argv is None else list(argv)
     flags = set(args[2:])
     allowed = {'--file', '--push', '--reply', '--if-run-pr'}
-    if (len(args) < 2 or args[0] not in ('issue', 'pr') or not args[1].isdigit() or flags - allowed
+    if (len(args) < 2 or args[0] not in ('issue', 'pr', 'dropbox') or flags - allowed
             or ('--reply' in flags and '--file' not in flags)
-            or ('--push' in flags and '--file' not in flags)):
+            or ('--push' in flags and '--file' not in flags)
+            or ('--if-run-pr' in flags and args[0] != 'pr')):
         sys.exit(__doc__)
-    kind, number = args[0], int(args[1])
+    kind = args[0]
+    if kind in ('issue', 'pr'):
+        if not args[1].isdigit():
+            sys.exit(__doc__)
+        number = int(args[1])
+        dropbox_job = dropbox_sha = None
+    else:
+        try:
+            dropbox_job, dropbox_sha = parse_dropbox_id(args[1])
+        except ValueError as e:
+            sys.exit(f'invalid dropbox id: {e}')
+        number = f'{dropbox_job}/{dropbox_sha}'
     do_file, do_push, do_reply, if_run_pr = '--file' in flags, '--push' in flags, '--reply' in flags, '--if-run-pr' in flags
+    store_tgz = True
+    r2_public_base = None
+    if kind == 'dropbox':
+        store_tgz = os.environ.get('RTLAB_STORE_TGZ', '1').strip().lower() not in ('0', 'false', 'no')
+        raw_r2_pub = os.environ.get('RTLAB_R2_PUBLIC_URL', '').strip()
+        if raw_r2_pub:
+            try:
+                r2_public_base = _validate_base_url(raw_r2_pub, 'RTLAB_R2_PUBLIC_URL')
+            except ConfigError as e:
+                print(json.dumps({kind: number, 'verdict': 'not taken in', 'why': f'{type(e).__name__}: {e}'[:300]}, indent=1))
+                sys.exit(1)
     tmp = Path(tempfile.mkdtemp(prefix='rtlab-intake-'))      # new and empty; nothing here is ever run
     try:
         try:
-            login, name = from_issue(number, tmp) if kind == 'issue' else from_pr(number, tmp, if_run_pr=if_run_pr)
+            if kind == 'issue':
+                login, name = from_issue(number, tmp)
+            elif kind == 'pr':
+                login, name = from_pr(number, tmp, if_run_pr=if_run_pr)
+            else:
+                login, name = from_dropbox(number, tmp)
         except SkipIntake as e:
-            print(f'skipped {kind} #{number}: {e}')
+            print(f'skipped {_source_label(kind, number)}: {e}')
             return
+        except ConfigError as e:
+            why = f'{type(e).__name__}: {e}'[:300]
+            print(json.dumps({kind: number, 'verdict': 'not taken in', 'why': why}, indent=1))
+            sys.exit(1)
         except (ValueError, json.JSONDecodeError) as e:
             why = f'{type(e).__name__}: {e}'[:300]
             print(json.dumps({kind: number, 'verdict': 'not taken in', 'why': why}, indent=1))
             if do_reply:
+                if kind == 'dropbox':
+                    body = f'Thank you. This could not be taken in:\n\n> {why}\n\nNothing was added to the board.'
+                    post_verdict(dropbox_job, dropbox_sha, 'rejected', None, None, body, r2_public=False)
+                    return
                 hint = ('Edit this issue to fix it and I will automatically re-check it.' if kind == 'issue'
                         else 'Push a fix to this pull request and I will automatically re-check it.')
                 body = f'Thank you. This could not be taken in:\n\n> {why}\n\nNothing was added to the board. {hint}'
@@ -374,40 +594,58 @@ def main(argv=None):
 
         raw = tmp / 'bundle.tgz'
         raw_bytes = raw.read_bytes()
-        v = judge.check(raw)
         sha = hashlib.sha256(raw_bytes).hexdigest()
+        v = judge.check(raw)
+        if kind == 'dropbox' and sha != dropbox_sha:
+            v = {'verdict': 'rejected', 'why': f'downloaded bundle sha256 mismatch: expected {dropbox_sha}, got {sha}'}
+        elif kind == 'dropbox' and v['verdict'] != 'rejected' and v.get('job') != dropbox_job:
+            v = {'verdict': 'rejected', 'why': f"bundle job {v.get('job')!r} does not match dropbox job {dropbox_job!r}"}
         print(json.dumps({kind: number, 'author': login, 'board_name': name, 'sha256': sha, **v}, indent=1))
         filed = state = says = None
         if v['verdict'] != 'rejected':
             dest = HERE / 'runs' / v['job']
             filed = f"{v['job']}-{sha[:10]}.tgz"
-            if (dest / filed).exists():
-                sidecar = (dest / filed).with_suffix('.json')
+            sidecar = (dest / filed).with_suffix('.json')
+            if (dest / filed).exists() or (not store_tgz and sidecar.exists()):
                 existing = json.loads(sidecar.read_text()) if sidecar.exists() else {}
                 if existing.get(kind) == number:
-                    print(f'already filed from {kind} #{number} as runs/{v["job"]}/{filed}; nothing to do')
+                    print(f'already filed from {_source_label(kind, number)} as runs/{v["job"]}/{filed}; nothing to do')
                     return
                 print(f'duplicate of already-filed runs/{v["job"]}/{filed}; refusing to overwrite')
                 dup_text = duplicate_reply_text(v['job'], filed)
                 print('\n--- reply ---\n' + dup_text)
                 if do_reply:
-                    post_comment_once(kind, number, dup_text)
-                    if kind == 'issue':
-                        _apply_issue_labels(number, 'rejected')
+                    if kind == 'dropbox':
+                        post_verdict(dropbox_job, dropbox_sha, 'rejected', None, None, dup_text, r2_public=False)
+                    else:
+                        post_comment_once(kind, number, dup_text)
+                        if kind == 'issue':
+                            _apply_issue_labels(number, 'rejected')
                 return
             if do_file:
                 me = LAB.get(login, f'github:{login}')
-                meta_json = json.dumps({'donor': LAB_NAME if login in LAB else name, 'identity': me, kind: number}) + '\n'
+                meta_dict = {'donor': LAB_NAME if login in LAB else name, 'identity': me, kind: number}
+                if kind == 'dropbox':
+                    meta_dict['source'] = 'dropbox'
+                    meta_dict['dropbox_sha256'] = sha
+                    if r2_public_base:
+                        meta_dict['bundle_url'] = f'{r2_public_base}/bundles/{dropbox_job}/{sha}.tgz'
+                meta_json = json.dumps(meta_dict) + '\n'
                 try:
-                    v, state, says, pushed = commit_and_maybe_push(kind, number, v, raw_bytes, filed, meta_json, me, do_push=do_push)
+                    v, state, says, pushed = commit_and_maybe_push(
+                        kind, number, v, raw_bytes, filed, meta_json, me, do_push=do_push, store_tgz=store_tgz
+                    )
                 except DuplicateRun as dup:
                     print(f'duplicate of already-filed runs/{dup.job}/{dup.filed}; refusing to overwrite')
                     dup_text = duplicate_reply_text(dup.job, dup.filed)
                     print('\n--- reply ---\n' + dup_text)
                     if do_reply:
-                        post_comment_once(kind, number, dup_text)
-                        if kind == 'issue':
-                            _apply_issue_labels(number, 'rejected')
+                        if kind == 'dropbox':
+                            post_verdict(dropbox_job, dropbox_sha, 'rejected', None, None, dup_text, r2_public=False)
+                        else:
+                            post_comment_once(kind, number, dup_text)
+                            if kind == 'issue':
+                                _apply_issue_labels(number, 'rejected')
                     return
                 where = 'committed and pushed' if pushed else 'committed, not pushed'
                 print(f'filed runs/{v["job"]}/{filed}; board says {v["job"]}: {state}; {where}')
@@ -416,11 +654,22 @@ def main(argv=None):
             text += '\n\nThis pull request is closed rather than merged: the file was filed by the intake script under its own name.'
         print('\n--- reply ---\n' + text)
         if do_reply:
-            post_comment_once(kind, number, text)
-            if kind == 'issue':
-                _apply_issue_labels(number, v['verdict'])
-            if v['verdict'] != 'rejected' or (filed and state):
-                gh(kind, 'close', str(number), '-R', REPO)
+            if kind == 'dropbox':
+                post_verdict(
+                    dropbox_job,
+                    dropbox_sha,
+                    v['verdict'],
+                    state,
+                    filed,
+                    text,
+                    r2_public=bool(filed and v['verdict'] != 'rejected'),
+                )
+            else:
+                post_comment_once(kind, number, text)
+                if kind == 'issue':
+                    _apply_issue_labels(number, v['verdict'])
+                if v['verdict'] != 'rejected' or (filed and state):
+                    gh(kind, 'close', str(number), '-R', REPO)
             print('replied')
     finally:
         shutil.rmtree(tmp, ignore_errors=True)

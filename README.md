@@ -87,6 +87,8 @@ rtlab-donate auto --local --submit            # or: python3 donate.py mgb2-grid-
 
 You can also open a pull request by hand; the sidecar `.json` is
 `{"donor": "", "ran_in_own_account": true, "license": "CC-BY-4.0"}`.
+For the optional Cloudflare Worker + R2 browser upload dropbox (GitHub sign-in, drag-and-drop `.tgz` upload, automatic
+`intake.yml` dispatch), see [dropbox/](dropbox/README.md).
 
 ## How a result is trusted
 
@@ -103,9 +105,10 @@ You can also open a pull request by hand; the sidecar `.json` is
 3. **Declared first.** Each question, input recipe, and confirmation tolerance is fixed in `jobs/<job>.json` before
    anyone runs it.
 
-**After you submit.** `intake.py` downloads the attached file (or the pull request's two files, by commit) with a size
-cap, runs `judge.py` on it without executing anything from the bundle, files it under `runs/<job>/` with your chosen
-board name (or *anonymous*) and your GitHub login as the identity, rebuilds `board.json`, and replies with the verdict.
+**After you submit.** `intake.py` downloads the attached file (or the pull request's two files by commit, or an
+HMAC-authenticated dropbox upload) with a size cap, runs `judge.py` on it without executing anything from the bundle,
+files it under `runs/<job>/` with your chosen board name (or *anonymous*) and your GitHub login as the identity,
+rebuilds `board.json`, and replies with the verdict.
 A pull request is closed, not merged, because the file is filed under its own content-hashed name. Your login is what
 makes your run independent: two runs from one account never confirm each other, and the lab's own runs count as one
 identity.

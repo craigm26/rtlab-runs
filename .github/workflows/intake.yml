@@ -9,14 +9,15 @@ on:
   workflow_dispatch:
     inputs:
       kind:
-        description: "Submission type (issue or pr)"
+        description: "Submission type (issue, pr, or dropbox)"
         required: true
         type: choice
         options:
           - issue
           - pr
+          - dropbox
       number:
-        description: "Issue or pull request number"
+        description: "Issue/PR number, or dropbox <job>/<sha256> id"
         required: true
         type: string
       dry_run:
@@ -69,6 +70,9 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_REPOSITORY: ${{ github.repository }}
+          DROPBOX_BASE_URL: ${{ vars.DROPBOX_BASE_URL }}
+          DROPBOX_SHARED_SECRET: ${{ secrets.DROPBOX_SHARED_SECRET }}
+          RTLAB_R2_PUBLIC_URL: ${{ vars.RTLAB_R2_PUBLIC_URL }}
           EVENT_NAME: ${{ github.event_name }}
           ISSUE_NUMBER: ${{ github.event.issue.number }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -77,6 +81,7 @@ jobs:
           DISPATCH_DRY_RUN: ${{ inputs.dry_run }}
         run: |
           set -euo pipefail
+          export LC_COLLATE=C
           flags=(--file --push --reply)
           case "$EVENT_NAME" in
             issues)
@@ -100,12 +105,22 @@ jobs:
               exit 1
               ;;
           esac
-          if [[ "$kind" != "issue" && "$kind" != "pr" ]]; then
-            echo "Invalid kind: $kind" >&2
-            exit 1
-          fi
-          if [[ ! "$number" =~ ^[0-9]+$ ]]; then
-            echo "Invalid submission number: $number" >&2
-            exit 1
-          fi
+          case "$kind" in
+            issue|pr)
+              if [[ ! "$number" =~ ^[0-9]+$ ]]; then
+                echo "Invalid submission number: $number" >&2
+                exit 1
+              fi
+              ;;
+            dropbox)
+              if [[ ! "$number" =~ ^[a-z0-9-]{3,40}/[0-9a-f]{64}$ ]]; then
+                echo "Invalid dropbox submission id: $number" >&2
+                exit 1
+              fi
+              ;;
+            *)
+              echo "Invalid kind: $kind" >&2
+              exit 1
+              ;;
+          esac
           python3 intake.py "$kind" "$number" "${flags[@]}"
