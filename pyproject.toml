@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "rtlab-donate"
+version = "0.2.0"
+description = "Donate spare Google Colab compute units or local CPU runs to RT Lab with fail-closed spending guards"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+authors = [
+  { name = "Craig Merry" },
+]
+keywords = ["superconductivity", "quantum-espresso", "colab", "science", "distributed-computing"]
+classifiers = [
+  "Development Status :: 4 - Beta",
+  "Intended Audience :: Science/Research",
+  "Operating System :: OS Independent",
+  "Programming Language :: Python :: 3",
+  "Topic :: Scientific/Engineering :: Physics",
+]
+dependencies = []
+
+[project.optional-dependencies]
+colab = ["google-colab-cli"]
+
+[project.scripts]
+rtlab-donate = "donate:main"
+
+[project.urls]
+Homepage = "https://craigmerry.com/rtlab/"
+Repository = "https://github.com/craigm26/rtlab-runs"
+Issues = "https://github.com/craigm26/rtlab-runs/issues"
+
+[tool.setuptools]
+py-modules = ["donate", "judge", "run", "intake"]
+packages = ["donate"]
+include-package-data = false
+
+[tool.setuptools.package-data]
+donate = ["policy.json", "vm_boot.py", "vm_poll.py"]

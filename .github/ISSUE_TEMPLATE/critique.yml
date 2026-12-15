@@ -18,3 +18,19 @@ body:
     id: who
     attributes: { label: Who wrote this, options: [A person, An AI agent, A person with an AI agent] }
     validations: { required: true }
+  - type: dropdown
+    id: checked_by_person
+    attributes:
+      label: Checked by a person before filing
+      description: "Did a person review this critique before it was filed? (AI agents should draft and show their person first, not file unattended.)"
+      options:
+        - "Yes"
+        - "No"
+    validations: { required: true }
+  - type: input
+    id: credit_by_name
+    attributes:
+      label: Credit by name
+      description: 'If accepted into corrections.json, write "Yes" (use your GitHub name), "No" (anonymous), or the exact name you want credited.'
+      placeholder: "Yes / No / Your name"
+    validations: { required: true }

@@ -1,0 +1,111 @@
+name: Intake donated run
+
+on:
+  issues:
+    types: [opened, edited, labeled]
+  pull_request_target:
+    branches: [main]
+    types: [opened, reopened, synchronize]
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: "Submission type (issue or pr)"
+        required: true
+        type: choice
+        options:
+          - issue
+          - pr
+      number:
+        description: "Issue or pull request number"
+        required: true
+        type: string
+      dry_run:
+        description: "Dry run only (judge without filing, pushing, or replying)"
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  issues: write
+  pull-requests: write
+
+# Serialize all intake runs repo-wide so parallel submissions never race when filing into runs/ and rebuilding board.json.
+concurrency:
+  group: rtlab-runs-intake
+  cancel-in-progress: false
+
+jobs:
+  intake:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event_name == 'pull_request_target' && github.event.pull_request.state == 'open') ||
+      (
+        github.event_name == 'issues' &&
+        github.event.issue.state == 'open' &&
+        contains(github.event.issue.labels.*.name, 'run') &&
+        (github.event.action != 'labeled' || github.event.label.name == 'run')
+      )
+    steps:
+      # SECURITY INVARIANT: Always check out ONLY the trusted main branch.
+      # NEVER check out untrusted PR head code or execute anything from a submitted bundle.
+      # intake.py fetches only the two diff files (runs/<job>/<name>.tgz and .json) by commit SHA.
+      - name: Checkout trusted main branch
+        uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Run safe intake
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          EVENT_NAME: ${{ github.event_name }}
+          ISSUE_NUMBER: ${{ github.event.issue.number }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          DISPATCH_KIND: ${{ inputs.kind }}
+          DISPATCH_NUMBER: ${{ inputs.number }}
+          DISPATCH_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          flags=(--file --push --reply)
+          case "$EVENT_NAME" in
+            issues)
+              kind="issue"
+              number="$ISSUE_NUMBER"
+              ;;
+            pull_request_target)
+              kind="pr"
+              number="$PR_NUMBER"
+              flags+=(--if-run-pr)
+              ;;
+            workflow_dispatch)
+              kind="$DISPATCH_KIND"
+              number="$DISPATCH_NUMBER"
+              if [[ "$DISPATCH_DRY_RUN" == "true" ]]; then
+                flags=()
+              fi
+              ;;
+            *)
+              echo "Unsupported event: $EVENT_NAME" >&2
+              exit 1
+              ;;
+          esac
+          if [[ "$kind" != "issue" && "$kind" != "pr" ]]; then
+            echo "Invalid kind: $kind" >&2
+            exit 1
+          fi
+          if [[ ! "$number" =~ ^[0-9]+$ ]]; then
+            echo "Invalid submission number: $number" >&2
+            exit 1
+          fi
+          python3 intake.py "$kind" "$number" "${flags[@]}"

@@ -16,9 +16,18 @@ VM in /content/job and writes results to /content/job/out. See README.md.
 Every guard fails closed: if the balance, the server's session list or the
 ledger cannot be read, nothing starts.
 """
-import argparse, contextlib, fcntl, hashlib, json, os, re, subprocess, sys, tarfile, time
+import argparse, contextlib, hashlib, json, os, re, shutil, subprocess, sys, tarfile, time
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
+
+try:
+    import fcntl
+except ImportError:
+    fcntl = None
+try:
+    import msvcrt
+except ImportError:
+    msvcrt = None
 
 HERE = Path(__file__).resolve().parent
 NAME = re.compile(r'^[a-z]\d{4}-\d{2}$')          # opaque by rule: no formulas in job names
@@ -100,12 +109,47 @@ class Lab:
 
     @contextlib.contextmanager
     def lock(self):
-        with open(self.home / 'lock', 'w') as f:
+        lock_path = self.home / 'lock'
+        if fcntl is not None:
+            with open(lock_path, 'w') as f:
+                try:
+                    fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                except BlockingIOError:
+                    raise Refused('another coordinator is running')
+                yield
+            return
+        if msvcrt is not None:
+            with open(lock_path, 'a+b') as f:
+                f.seek(0)
+                if f.tell() == 0 and lock_path.stat().st_size == 0:
+                    f.write(b' ')
+                    f.flush()
+                    f.seek(0)
+                try:
+                    msvcrt.locking(f.fileno(), msvcrt.LK_NBLCK, 1)
+                except OSError:
+                    raise Refused('another coordinator is running')
+                try:
+                    yield
+                finally:
+                    f.seek(0)
+                    try:
+                        msvcrt.locking(f.fileno(), msvcrt.LK_UNLCK, 1)
+                    except OSError:
+                        pass
+            return
+        try:
+            fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
+        except FileExistsError:
+            raise Refused('another coordinator is running')
+        try:
             try:
-                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
-            except BlockingIOError:
-                raise Refused('another coordinator is running')
+                os.write(fd, f'{os.getpid()}\n'.encode())
+            finally:
+                os.close(fd)
             yield
+        finally:
+            lock_path.unlink(missing_ok=True)
 
     # ---- arithmetic ------------------------------------------------------------
     def reservation(self, job):
@@ -172,7 +216,7 @@ class Lab:
         dst = self.home / 'jobs' / j['name']
         if dst.exists():
             raise Refused(f"{j['name']} already exists; names are never reused")
-        subprocess.run(['cp', '-r', str(src), str(dst)], check=True)
+        shutil.copytree(src, dst)
         j['declaration_sha256'] = hashlib.sha256(decl.read_bytes()).hexdigest()
         (dst / 'job.json').write_text(json.dumps(j, indent=2) + '\n')
         (dst / 'declaration.md').write_bytes(decl.read_bytes())

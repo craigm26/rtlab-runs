@@ -1,17 +1,26 @@
 # RT Lab runs
 
 Donated calculations for [RT Lab](https://craigmerry.com/rtlab/), a public notebook of one person's search for a
-room-temperature superconductor. Nothing here is a claimed superconductor. Every number is a computer model of a
-published material, and the board says which ones a second person has reproduced.
+room-temperature superconductor. No room-temperature superconductor is claimed as found. Every number is a computer
+model of a published material, and the board says which ones a second independent person has reproduced.
 
-## Donate a run
+**Public-benefit mission:** Any discovery from this project will go toward development and licensing dedicated to
+benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the
+lab takes no payments.
 
-You need a Google account with Colab compute units (a paid Colab plan or Google AI Pro or Ultra). One run uses a CPU
-machine for 18 minutes to about an hour depending on the job (measured 2026-12-10: grid 16 took 18 min, grid 40 took 38 min,
-grid 48 took 59 min on a standard CPU), roughly 0.02 to 0.08 units. High-RAM runs about twice as fast for about 1.3 to 1.5 times the units (grid 16: 7 to 8 min instead of 18).
+## Three effortless ways to contribute a run
 
-Every job below has one run, from the lab's own account. Each needs a run from a different account before it counts,
-so any of them is useful. Grid 16 is the quickest; grid 48 checks the newest result.
+### 1. One-click Auto-Donor Colab notebook (in your browser)
+
+Open **[Donate a run (Auto-Donor) in Colab](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/auto-donor.ipynb)**
+and choose **Runtime → Run all**.
+
+- Picks an open job (or one waiting for a second run) that fits your chosen time budget, randomized so donors don't all pile onto the same job.
+- Downloads and SHA-256-verifies the pinned `run.py` and job file from that job's committed notebook, runs Quantum ESPRESSO 7.4 on CPU (no GPU needed; High-RAM is ~2x faster), plots your result, downloads the `.tgz`, prints a prefilled submission link, and **automatically disconnects the VM** when done so no extra compute units are burned.
+- Asks for no password, token, or Drive access and sends nothing on its own.
+
+You need a Google account with positive Colab compute units (a paid Colab plan, Google AI Pro, or Google AI Ultra).
+Or pick a specific job directly:
 
 | job | the question | minutes, standard CPU / High-RAM |
 |---|---|---|
@@ -20,57 +29,122 @@ so any of them is useful. Grid 16 is the quickest; grid 48 checks the newest res
 | [mgb2-grid-32](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/mgb2-grid-32.ipynb) | ... from 24 to 32? | about 30 / 12 |
 | [mgb2-grid-40](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/mgb2-grid-40.ipynb) | ... from 32 to 40? | 38 / about 18 |
 | [mgb2-grid-48](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/mgb2-grid-48.ipynb) | ... from 40 to 48? | 59 / about 27 |
+| [li2bh6-0gpa-q2](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/li2bh6-0gpa-q2.ipynb) | Does Li₂BH₆ hold together at ordinary pressure? (Alexandria vs Sun et al. PRB 2026) | about 75 / 34 |
 
 "About" means estimated from a run on the other machine ([times.json](times.json)). The live state of each job is in
-[board.json](board.json).
+[board.json](board.json). Every per-job notebook also includes an optional disconnect cell at the end to stop billing
+automatically. Attach the downloaded `.tgz` to a
+[submission](https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml).
 
-Open a link, press play on each step, download the file, then attach it to a
-[submission](https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml). The notebook asks for no
-password, token or Drive access and sends nothing on its own.
+### 2. Donate expiring monthly Colab units automatically (`rtlab-donate`)
 
-**From a terminal, or as an AI agent acting for you.** Sign in once to the official Colab CLI
-(`pip install google-colab-cli`, then `colab usage`) and to `gh`, then:
+Have Google AI Pro / Ultra or Colab Pro compute units that expire at the end of the month? Set a hard monthly cap once
+and let `rtlab-donate` handle new jobs automatically (zero `git pull` needed — it fetches live `board.json`,
+`times.json`, and SHA-256-verified job/notebook pins from GitHub):
 
-    python3 donate.py mgb2-grid-40 --submit --name "your board name"
+```bash
+pipx install git+https://github.com/craigm26/rtlab-runs.git
+pip install google-colab-cli && colab usage   # sign in once yourself
+gh auth login                                 # for automatic PR submission
 
-It runs the job on your own compute units through the same quota guard the lab uses (it never takes your
-balance below 10 units, never spends more than 1 unit on a job or 2 in a day, and a timer on the VM releases it
-even if your machine or the network dies), judges the result on your machine, and opens a pull request that adds
-exactly two files: `runs/<job>/<file>.tgz` and `runs/<job>/<file>.json`. Without `--submit` it keeps the file.
-You can also open that pull request by hand; the `.json` is
+rtlab-donate wizard                           # interactive setup (cap, floor, machine, timer)
+# or non-interactive:
+rtlab-donate setup --monthly-units 40 --machine cpu-highmem --name "your board name"
+rtlab-donate timer                            # daily auto-run + 30-min watchdog (systemd / launchd / cron)
+rtlab-donate status                           # spending, estimated runs left, open board jobs
+```
+
+Or donate a single run from a terminal or AI agent:
+
+```bash
+rtlab-donate mgb2-grid-40 --submit --name "your board name"
+# (or from a checkout: python3 donate.py mgb2-grid-40 --submit --name "your board name")
+```
+
+**Fail-closed spending guards:** never starts if your balance is below `--floor` (minimum 10 units), never spends more
+than 1 unit on a job or 2 units in a day, enforces your `--monthly-units` cap, computes dynamic timeouts from
+`times.json`, refuses GPUs (CPU-only QE build), arms an on-VM self-shutdown deadman timer plus a 30-minute local
+watchdog, and has no code path that purchases units. It judges the result locally and opens a pull request adding
+exactly two files: `runs/<job>/<file>.tgz` and `runs/<job>/<file>.json`. Without `--submit` it keeps the `.tgz`.
+
+### 3. Free local CPU or Docker runner (no Colab account needed)
+
+Donate directly on your own Linux, macOS, or Windows machine with zero Colab subscription:
+
+```bash
+# Any OS with Docker (auto-picks a needed job and writes <job>-<hash>.tgz to ./out):
+docker build -t rtlab-runner https://github.com/craigm26/rtlab-runs.git
+docker run --rm -v "$PWD/out:/out" rtlab-runner auto
+# Or run a specific job (set -e NP=4 to control MPI ranks):
+docker run --rm -e NP=4 -v "$PWD/out:/out" rtlab-runner li2bh6-0gpa-q2
+```
+
+Or on native Linux without Docker:
+
+```bash
+rtlab-donate auto --local --submit            # or: python3 donate.py mgb2-grid-16 --local [--submit]
+```
+
+You can also open a pull request by hand; the sidecar `.json` is
 `{"donor": "", "ran_in_own_account": true, "license": "CC-BY-4.0"}`.
 
 ## How a result is trusted
 
 1. **Recheck.** `judge.py` rebuilds every input from the job file and requires the donor's inputs to match byte for byte.
-   It integrates the raw spectrum and requires it to agree with the table the program printed. Known-answer jobs must
-   match the known answer.
-2. **Reproduce.** One run is only *unconfirmed*. A result becomes *confirmed* when a second, independent donor's run
-   agrees within the job's declared limit (0.002 in every row). A copy of someone else's file is rejected.
-3. **Declared first.** Each question and its pass limit are fixed in the job file before anyone runs it.
+   For stable runs, it integrates the raw `a2F.dos*` spectra and requires them to agree with the `lambda` table QE printed.
+   Known-answer jobs must match the known answer within the job's declared `agree_within`.
+2. **Reproduce.** One run is only *unconfirmed* (or *unstable* if a `crystal` job has a soft phonon mode below
+   `-20 cm⁻¹`, excluding the three acoustic modes at Γ).
+   - A stable result becomes **confirmed** when a second, independent donor's run agrees in every row within the job's
+     declared `agree_within` (`0.002` for the MgB₂ grids; `0.01` for `crystal` recipe jobs like `li2bh6-0gpa-q2`).
+   - A dynamically unstable crystal becomes **confirmed unstable** when a second, independent donor's run also finds a
+     soft mode below `-20 cm⁻¹` and their softest phonon frequencies agree within `5 cm⁻¹`.
+   - Copies of someone else's bundle are rejected.
+3. **Declared first.** Each question, input recipe, and confirmation tolerance is fixed in `jobs/<job>.json` before
+   anyone runs it.
 
-**After you submit.** `intake.py` downloads the attached file (or the pull request's two files, by commit) with a size cap, runs the judge on it, files it under
-`runs/<job>/` with the name you gave (or *anonymous*) and your GitHub login as the identity, rebuilds `board.json`, and
-replies with the verdict. A pull request is closed, not merged, because the file is filed under its own name. Your login is what makes your run independent: two runs from one account never
-confirm each other, and the lab's own runs count as one identity.
+**After you submit.** `intake.py` downloads the attached file (or the pull request's two files, by commit) with a size
+cap, runs `judge.py` on it without executing anything from the bundle, files it under `runs/<job>/` with your chosen
+board name (or *anonymous*) and your GitHub login as the identity, rebuilds `board.json`, and replies with the verdict.
+A pull request is closed, not merged, because the file is filed under its own content-hashed name. Your login is what
+makes your run independent: two runs from one account never confirm each other, and the lab's own runs count as one
+identity.
 
-What *confirmed* means: a second, independent donor ran the same recipe and got the same numbers (every coupling within 0.002). It does not mean the recipe is the
-right physics. MgB₂ has two superconducting gaps that this simple recipe cannot see, for example.
+What **confirmed** (or **confirmed unstable**) means: a second, independent donor ran the same recipe and got the same
+numbers within that job's declared tolerance (`agree_within` for coupling, or `5 cm⁻¹` for soft modes). It does not
+mean the recipe is the right physics. MgB₂ has two superconducting gaps that this simple isotropic recipe cannot see,
+for example.
 
 ## Results so far
 
-All on the lab's own Colab account, 2026-12-10, so none of them counts yet. Each step was judged by a rule written
-down before it ran: the coupling may move by at most 0.02 at every smearing from 0.010 to 0.030 Ry.
+All runs below are from the lab's own Colab account, so none of them is confirmed yet — each needs a second independent
+account. Each MgB₂ step was judged by a rule written down before it ran: the coupling may move by at most `0.02` at
+every smearing from `0.010` to `0.030 Ry`.
 
-- **Grid 24 to 32: not settled.** It moved 0.06 at 0.010 Ry, three times the limit; 0.012 or less from 0.020 Ry up.
-- **Grid 32 to 40: not settled.** It moved 0.023 at 0.010 Ry, just over the limit; at most 0.004 from 0.015 Ry up.
-- **Grid 40 to 48: settled.** The largest move in the window was 0.0011.
+- **MgB₂ grid 24 to 32: not settled.** It moved `0.06` at `0.010 Ry`, three times the limit; `0.012` or less from `0.020 Ry` up.
+- **MgB₂ grid 32 to 40: not settled.** It moved `0.023` at `0.010 Ry`, just over the limit; at most `0.004` from `0.015 Ry` up.
+- **MgB₂ grid 40 to 48: settled.** The largest move in the window was `0.0011`.
+- **Li₂BH₆ at 0 GPa (`li2bh6-0gpa-q2`): unstable (`-82.2 cm⁻¹` soft mode, unconfirmed).** On the lab's Colab run
+  (2026-12-11), `Li2BH6` showed a `-82.2 cm⁻¹` imaginary phonon mode at 1 bar, matching Sun et al. (PRB 113, 184501,
+  2026) rather than Alexandria's dynamically stable listing; awaits a second independent run agreeing within `5 cm⁻¹`.
 
-These are about one coarse phonon grid, and they are computer models, not measurements.
+These are computer models on coarse phonon grids, not experimental measurements.
 
 ## How to contribute
 
 The full guide is [CONTRIBUTING.md](CONTRIBUTING.md); notes for AI agents are in [AGENTS.md](AGENTS.md).
+To suggest a new published-material calculation for the board, open a
+[job proposal](https://github.com/craigm26/rtlab-runs/issues/new?template=propose-job.yml).
+
+### Use RT Lab inside Antigravity
+
+Explore RT Lab's Eliashberg solver, 27,187-spectrum Alexandria Atlas, live donor board, 6 kill gates, local `.tgz` bundle judge, and adversarial `rtlab-skeptic` reviewer directly inside **Antigravity** (Side-Pane and Full-Page MCP App):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/craigm26/antigravity-plugins/main/install.sh | bash -s -- --plugin rtlab
+```
+
+Requires Python 3.10+ with `mcp` and `numpy` (`pip install mcp numpy`). The plugin pairs cleanly with Antigravity's official **Science** plugins (`scientific-literature`, `chemistry`, `science-overview`) for literature-to-job pipelines, automated claim/DOI audits, and light-element framework screening, while enforcing operator review before any run or GitHub submission. Source: [`craigm26/antigravity-plugins`](https://github.com/craigm26/antigravity-plugins/tree/main/plugins/rtlab).
 
 ## Critique
 
@@ -80,13 +154,16 @@ People and AI agents are both welcome. Please say which you are.
 ## Rules
 
 - Only published materials are run here. Unpublished candidates from the private side of the lab never appear.
-- No money changes hands. Donors are not paid, and the lab takes no payments; results are public because everyone
-  benefits from this work being open. If the project ever earns money, it goes to humanitarian relief.
+- **Public-benefit mission & no payments:** Any discovery from this project will go toward development and licensing
+  dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are
+  not paid and the lab takes no payments; donor-board results are public so anyone can check and build on the open
+  benchmarks.
 - Nobody gets access to anyone else's Colab account. Each donor runs in their own account under Google's terms.
-- Code: MIT. Result files and board.json: CC BY 4.0. Quantum ESPRESSO is GPL and is installed from conda-forge, not
+- Code: MIT. Result files and `board.json`: CC BY 4.0. Quantum ESPRESSO is GPL and is installed from conda-forge, not
   redistributed.
 
-`python3 -m unittest tests.test_judge` forges bundles every way we could think of; each must be rejected.
+`python3 -m unittest discover -s tests` tests bundle forgery, anti-copy checks, unstable crystals, intake rules, and
+donor CLI safety guards.
 
 ## Lab notes
 

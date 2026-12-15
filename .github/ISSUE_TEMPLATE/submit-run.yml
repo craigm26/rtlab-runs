@@ -1,8 +1,14 @@
 name: Submit a donated run
-description: Attach the result file your notebook made
+description: Attach the .tgz result file from your RT Lab run (public CC BY 4.0; public-benefit mission)
 title: "Run: "
 labels: [run]
 body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for donating a calculation to RT Lab. No room-temperature superconductor is claimed as found.
+
+        **Public-benefit mission:** Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
   - type: textarea
     id: file
     attributes:

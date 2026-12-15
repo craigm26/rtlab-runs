@@ -1,0 +1,70 @@
+name: Propose a new job
+description: Suggest a published-material calculation for the public RT Lab donor board (published materials only; public-benefit mission)
+title: "Job proposal: "
+labels: [job-proposal]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Propose a calculation for the public donor board. **Published materials only:** never include unpublished candidates or private compositions. Every job fixes its question, pass/fail rule, and confirmation tolerance before anyone runs it. No room-temperature superconductor is claimed as found.
+
+        **Public-benefit mission:** Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
+  - type: input
+    id: material
+    attributes:
+      label: Material and conditions
+      description: "Chemical formula, crystal phase / space group, and pressure (for example: Li2BH6, Fm-3m, 0 GPa)"
+      placeholder: "e.g. Li2BH6 (Fm-3m) at 0 GPa"
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Published source (DOI or Alexandria ID)
+      description: "Peer-reviewed DOI, preprint identifier, or public database ID (for example: Alexandria agm..., Materials Project mp-..., ICSD/COD)"
+      placeholder: "e.g. Alexandria agm006188326; DOI 10.1103/..."
+    validations:
+      required: true
+  - type: textarea
+    id: structure
+    attributes:
+      label: Published CIF or structure source
+      description: "Link to the published CIF/POSCAR/database entry, or paste the published lattice parameters and atomic coordinates (plus pseudopotential family / QE settings if known)."
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Concrete scientific question
+      description: "One specific, falsifiable question this calculation can answer (for example: does it have a soft phonon mode at 0 GPa, or does lambda settle between two k-grids?)."
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: Pre-registered pass/fail rule
+      description: "State the quantitative rule fixed before running that settles the question (for example: softest phonon mode < -20 cm-1 => unstable; coupling shift <= 0.02 across 0.010-0.030 Ry => settled)."
+    validations:
+      required: true
+  - type: input
+    id: tolerance
+    attributes:
+      label: Confirmation tolerance
+      description: "Maximum allowed difference between two independent donor runs (e.g. agree_within = 0.002 for fine MgB2 grids, 0.01 for general crystal coupling, and 5 cm-1 for unstable soft modes)."
+      placeholder: "e.g. agree_within = 0.01 (or 5 cm-1 for unstable soft modes)"
+    validations:
+      required: true
+  - type: input
+    id: runtime
+    attributes:
+      label: Estimated runtime and grids (optional)
+      description: "Rough k-grid, q-grid, and runtime estimate on a 2-4 core CPU if known (donor jobs should finish in under ~1 hour on Colab)."
+  - type: checkboxes
+    id: published_only
+    attributes:
+      label: Published-material confirmation
+      options:
+        - label: This material and crystal structure are already published in a public paper or database (not an unpublished or private candidate).
+          required: true
+        - label: I understand that all issues, job files, and donated outputs on this board are public under CC BY 4.0.
+          required: true

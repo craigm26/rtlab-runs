@@ -1,5 +1,5 @@
 """A crystal with a soft mode: the judge says 'unstable', never 'rejected' and never a lambda.
-Needs tests/unstable.tgz (Li2BH6 at 0 GPa, q 2x2x2: -82.3 cm-1 at L, lambda table in the thousands)."""
+Needs tests/unstable.tgz and runs/li2bh6-0gpa-q2/li2bh6-0gpa-q2-3558494379.tgz (two independent runs)."""
 import io, json, shutil, sys, tarfile, tempfile, unittest
 from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
@@ -11,9 +11,10 @@ class Unstable(unittest.TestCase):
     def setUp(self):
         self.d = Path(tempfile.mkdtemp()); self.addCleanup(shutil.rmtree, self.d)
         self.f = judge.read(ROOT / 'tests/unstable.tgz')
+        self.f2 = judge.read(ROOT / 'runs/li2bh6-0gpa-q2/li2bh6-0gpa-q2-3558494379.tgz')
 
-    def pack(self, files):
-        p = self.d / 'b.tgz'
+    def pack(self, files, name='b.tgz'):
+        p = self.d / name
         with tarfile.open(p, 'w:gz') as t:
             for k, v in files.items():
                 i = tarfile.TarInfo(k); b = v.encode(); i.size = len(b); t.addfile(i, io.BytesIO(b))
@@ -46,9 +47,10 @@ class Unstable(unittest.TestCase):
         self.assertEqual(v['verdict'], 'rejected')
 
     def board(self, *entries):
-        h = self.d / 'h'; shutil.copytree(ROOT / 'jobs', h / 'jobs'); r = h / 'runs/li2bh6-0gpa-q2'; r.mkdir(parents=True)
+        h = Path(tempfile.mkdtemp(dir=self.d)); shutil.copytree(ROOT / 'jobs', h / 'jobs'); r = h / 'runs/li2bh6-0gpa-q2'; r.mkdir(parents=True)
         for n, (files, who) in enumerate(entries):
-            shutil.move(self.pack(files), r / f'{n}.tgz'); (r / f'{n}.json').write_text(json.dumps({'donor': 'anonymous', 'identity': who}))
+            shutil.move(self.pack(files, name=f'b{n}.tgz'), r / f'{n}.tgz')
+            (r / f'{n}.json').write_text(json.dumps({'donor': 'anonymous', 'identity': who}))
         old = judge.HERE; judge.HERE = h
         try:
             return judge.board()['jobs']['li2bh6-0gpa-q2']
@@ -56,16 +58,31 @@ class Unstable(unittest.TestCase):
             judge.HERE = old
 
     def test_two_accounts_confirm_unstable(self):
-        b = self.board((self.f, 'a'), ({**self.f, 'elph.out': self.f['elph.out'] + ' '}, 'b'))
+        b = self.board((self.f, 'a'), (self.f2, 'b'))
         self.assertEqual(b['state'], 'confirmed unstable')
 
     def test_one_account_cannot_confirm_unstable(self):
-        b = self.board((self.f, 'a'), ({**self.f, 'elph.out': self.f['elph.out'] + ' '}, 'a'))
+        b = self.board((self.f, 'a'), (self.f2, 'a'))
         self.assertEqual(b['state'], 'needs a second run')
 
+    def test_trailing_space_unstable_copy_rejected(self):
+        b = self.board((self.f, 'a'), ({**self.f, 'elph.out': self.f['elph.out'] + ' '}, 'b'))
+        self.assertEqual(b['state'], 'needs a second run')
+        self.assertEqual(b['runs'][1]['verdict'], 'rejected')
+        self.assertIn('a copy of 0.tgz', b['runs'][1]['why'])
+
     def test_reply_says_soft_mode(self):
-        t = intake.reply_text(judge.check(ROOT / 'tests/unstable.tgz'), 'x.tgz', 'needs a second run')
-        self.assertIn('-82.3 cm-1', t); self.assertNotIn('Coupling at', t)
+        v = judge.check(ROOT / 'tests/unstable.tgz')
+        t = intake.reply_text(v, 'x.tgz', 'needs a second run')
+        self.assertIn('-82.3 cm-1', t); self.assertIn('5 cm-1', t); self.assertNotIn('Coupling at', t)
+
+    def test_reply_handles_confirmed_unstable_without_lambda(self):
+        v = {**judge.check(ROOT / 'tests/unstable.tgz'), 'verdict': 'confirmed unstable'}
+        t = intake.reply_text(v, 'x.tgz', 'confirmed unstable', intake.board_says('confirmed unstable', 1, 0, unstable=True))
+        self.assertIn('-82.3 cm-1', t)
+        self.assertIn('5 cm-1', t)
+        self.assertIn('confirmed unstable', t)
+        self.assertNotIn('Coupling at', t)
 
 
 if __name__ == '__main__':

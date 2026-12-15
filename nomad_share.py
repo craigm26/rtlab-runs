@@ -2,7 +2,7 @@
 """Share confirmed runs with NOMAD (nomad-lab.eu), the open materials-data repository, so they are findable
 and citable next to the large databases. NOMAD reads Quantum ESPRESSO output itself.
 
-    python3 nomad_share.py build JOB                     zip the job's runs into nomad/JOB.zip (confirmed jobs only)
+    python3 nomad_share.py build JOB                     zip the job's runs into nomad/JOB.zip (confirmed / confirmed unstable jobs only)
     python3 nomad_share.py upload JOB --server test      upload to NOMAD's test server (wiped from time to time)
     python3 nomad_share.py upload JOB --server prod      upload to the real server, unpublished: check it in the browser
     python3 nomad_share.py publish UPLOAD_ID --server prod   publish it (permanent, CC BY 4.0, no embargo)
@@ -21,17 +21,22 @@ import judge
 HERE = Path(__file__).resolve().parent
 SERVERS = {'test': 'https://nomad-lab.eu/test/backend/api/v1', 'prod': 'https://nomad-lab.eu/prod/v1/api/v1'}
 REPO_URL = 'https://github.com/craigm26/rtlab-runs'
+CONFIRMED_STATES = ('confirmed', 'confirmed unstable')
+ARCHIVABLE_VERDICTS = ('confirmed', 'unconfirmed', 'confirmed unstable', 'unstable')
 
 
 def build(job, allow_unconfirmed=False):
     b = json.loads((HERE / 'board.json').read_text())['jobs'].get(job)   # read, never rebuilt here
     if not b:
         sys.exit('no such job')
-    if b['state'] != 'confirmed' and not allow_unconfirmed:
-        sys.exit(f"{job} is '{b['state']}'. Only confirmed jobs go to NOMAD (two independent runs that agree).")
-    runs = [r for r in b['runs'] if r['verdict'] in ('confirmed', 'unconfirmed')]
-    if b['state'] == 'confirmed':
-        runs = [r for r in runs if r['verdict'] == 'confirmed']
+    if b['state'] not in CONFIRMED_STATES and not allow_unconfirmed:
+        sys.exit(f"{job} is '{b['state']}'. Only confirmed or confirmed unstable jobs go to NOMAD (two independent runs that agree).")
+    if b['state'] in CONFIRMED_STATES:
+        runs = [r for r in b['runs'] if r['verdict'] == b['state']]
+    else:
+        runs = [r for r in b['runs'] if r['verdict'] in ARCHIVABLE_VERDICTS]
+    if not runs:
+        sys.exit(f"{job} has no archivable runs")
     jf = json.loads((HERE / 'jobs' / f'{job}.json').read_text())
     out = HERE / 'nomad' / f'{job}.zip'
     out.parent.mkdir(exist_ok=True)
@@ -46,14 +51,28 @@ def build(job, allow_unconfirmed=False):
 
 
 def readme(job, jf, b, runs):
+    unstable = b['state'] == 'confirmed unstable' or any(r.get('verdict') in ('unstable', 'confirmed unstable') for r in runs)
+    if unstable:
+        meaning = (
+            f'"Confirmed unstable" means two independent donors ran the same recipe and both found a soft phonon mode '
+            f'below {judge.UNSTABLE_CM1:g} cm-1 agreeing within {judge.FREQ_WITHIN:g} cm-1 (dynamical instability as '
+            'built, so electron-phonon coupling is not defined). Confirmed instability is a real scientific result for '
+            'this recipe, not a failed run.'
+        )
+    else:
+        meaning = (
+            '"Confirmed" means two independent donors ran the same recipe and every coupling value agrees within '
+            f"{jf['agree_within']}. It does not mean the recipe is the right physics."
+        )
     lines = [f'# RT Lab donated runs: {job}', '',
              f"Question: {jf['question']}", '',
              f"State on the board: {b['state']}.", '',
              'Computed model output (Quantum ESPRESSO 7.4, density-functional perturbation theory), not measurements.',
-             '"Confirmed" means two independent donors ran the same recipe and every coupling value agrees within '
-             f"{jf['agree_within']}. It does not mean the recipe is the right physics.", '',
+             meaning, '',
              'Runs (one folder each; folder name = result file name):']
-    lines += [f"- {Path(r['file']).stem}: {r['verdict']}, donor: {r['donor']}, {r.get('cpu', '')}" for r in runs]
+    for r in runs:
+        extra = f", lowest mode: {r['lowest_cm1']} cm-1" if r.get('lowest_cm1') is not None else ''
+        lines.append(f"- {Path(r['file']).stem}: {r['verdict']}{extra}, donor: {r['donor']}, {r.get('cpu', '')}")
     lines += ['', f'Recipe, judge and job file: {REPO_URL} (jobs/{job}.json, run.py, judge.py).',
               'License: CC BY 4.0. Credit: RT Lab (craigmerry.com/rtlab/) and the donors named above.']
     return '\n'.join(lines) + '\n'

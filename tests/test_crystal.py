@@ -1,7 +1,10 @@
 """The 'crystal' recipe: deterministic inputs for any published structure. Its numerical control (MgB2 grid 16
 through this recipe, 2026-12-11, Pi) reproduced the known table within 0.003 in every row and passed the judge."""
-import json, unittest
+import json, sys, unittest
 from pathlib import Path
+ROOT = Path(__file__).resolve().parents[1]
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
 import run
 
 JOB = {'id': 'x-test', 'recipe': 'crystal', 'prefix': 'x', 'material': 'MgB2',
