@@ -145,6 +145,9 @@ pre.summary-box{white-space:pre-wrap;background:var(--film-light);padding:10px 1
 .mission{margin-top:28px;padding:14px 16px;border-left:4px solid var(--cobalt);background:var(--film-pale);border-radius:0 10px 10px 0;font-size:.92rem;color:var(--ink-2)}
 .mission p{margin:0}
 footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;font-size:.88rem;color:var(--ink-2)}
+.guide{margin-top:14px;padding:12px 14px;border-radius:10px;background:var(--film-light);border:1px solid var(--film-edge)}
+.guide summary{color:var(--ink);font-size:1rem}
+.guide-steps{margin:12px 0 0;padding-left:22px;display:grid;gap:10px}
 .drop-veil{position:fixed;inset:0;background:rgba(34,49,180,.18);border:4px dashed var(--cobalt);display:grid;place-items:center;font-size:1.6rem;font-weight:700;color:var(--cobalt);z-index:10;pointer-events:none}
 </style>
 </head>
@@ -203,6 +206,18 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
           <div id="jobs" class="jobs" role="radiogroup" aria-label="Job"></div>
         </div>
         <div id="file-alert" class="alert error" role="alert" hidden></div>
+        <details id="make-guide" class="guide">
+          <summary><strong>No file yet? Make one in Google Colab</strong> (about 10 to 30 minutes, no setup)</summary>
+          <ol class="guide-steps">
+            <li><strong>Check you have Colab compute units.</strong> They come with a paid Colab plan, Google AI Pro or Google AI Ultra. In Colab, <em>Runtime &rarr; View resources</em> shows your balance. One run takes about 0.03 of a unit.</li>
+            <li><strong>Open the notebook</strong> for <span id="guide-job">a job that needs a run</span>:
+              <div class="row" style="margin-top:8px"><a id="guide-open" class="btn" target="_blank" rel="noopener" href="https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/mgb2-grid-24.ipynb">Open in Colab</a></div></li>
+            <li><strong>Press Runtime &rarr; Run all.</strong> Colab warns that the notebook is not from Google. It comes from the public <a href="https://github.com/${safeRepo}">rtlab-runs</a> repository, so choose <em>Run anyway</em>.</li>
+            <li><strong>Wait for step 3.</strong> Keep the tab open. The notebook plots your result and saves a <code>.tgz</code> to your Downloads folder.</li>
+            <li><strong>Come back here</strong> and drop that file above.</li>
+          </ol>
+          <p class="muted">The notebook asks for no password, token or Drive access, and it sends nothing on its own. Using Antigravity? The <a href="https://github.com/craigm26/antigravity-plugins">rtlab plugin</a> can pick a job and check the file before you send it.</p>
+        </details>
       </div>
     </section>
 
@@ -553,6 +568,17 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
   }
 
   async function loadMe(){ try { var r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.ok){ var me = await r.json(); state.authed = !!(me && me.authenticated && me.login); if (state.authed) $('auth-login').textContent = '@' + me.login; refresh(); } } catch (_){} }
+  // Point the "make one in Colab" guide at the preselected job, else a needed MgB2 job (shortest), else any.
+  function guideJob(){
+    var ids = Object.keys(state.jobs).sort();
+    var needed = ids.filter(function(id){ var st = (state.jobs[id] || {}).state || ''; return st === 'open' || st === 'needs a second run'; });
+    var pick = (state.preset && state.jobs[state.preset]) ? state.preset : (needed.filter(function(id){ return id.indexOf('mgb2-grid-') === 0 && id !== 'mgb2-grid-16'; })[0] || needed[0] || ids[0]);
+    if (!pick) return;
+    var q = jobQuestion(pick);
+    $('guide-job').textContent = pick + (q ? ' (' + q + ')' : '');
+    $('guide-open').href = 'https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/' + pick + '.ipynb';
+  }
+
   async function loadJobs(){
     try {
       var r = await fetch('/api/jobs'); if (!r.ok) throw new Error();
@@ -560,6 +586,7 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
     } catch (_){ state.jobs = {}; }
     var q = new URLSearchParams(location.search).get('job');
     if (q && JOB_RE.test(q)){ state.preset = q; state.job = q; }
+    guideJob();
     if (state.file) pickFile(state.file);
     refresh();
   }
