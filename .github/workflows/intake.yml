@@ -3,8 +3,15 @@ name: Intake donated run
 on:
   issues:
     types: [opened, edited, labeled]
+  # GitHub restricts `pull_request_target` on public repositories by default
+  # (https://gh.io/securely-using-pull_request_target#default-policy-for-pull_request_target),
+  # which causes a `startup_failure` unless an Actions policy explicitly allows this workflow.
+  # Restricting to `runs/**` ensures normal code/docs/dropbox PRs never trigger `intake.yml`;
+  # browser dropbox uploads (`workflow_dispatch`) and issue submissions (`issues`) work regardless.
   pull_request_target:
     branches: [main]
+    paths:
+      - "runs/**"
     types: [opened, reopened, synchronize]
   workflow_dispatch:
     inputs:
