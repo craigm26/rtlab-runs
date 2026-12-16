@@ -1,0 +1,46 @@
+{
+ "id": "pt-fcc-dryrun",
+ "track": "climate-catalysts",
+ "recipe": "property",
+ "dry_run": true,
+ "published": true,
+ "material": "Pt (fcc bulk d-band reference metal)",
+ "prefix": "pt",
+ "source": "Hammer & Norskov, Adv. Catal. 45, 71 (2000)",
+ "doi": "10.1016/S0360-0564(02)45013-4",
+ "space_group": "Fm-3m (#225, 1-atom fcc primitive cell; Pt-Pt=2.775 A)",
+ "species": [
+  ["Pt", 195.084, "Pt.pbe-n-kjpaw_psl.1.0.0.UPF"]
+ ],
+ "cell_angstrom": [
+  [0.0, 1.962, 1.962],
+  [1.962, 0.0, 1.962],
+  [1.962, 1.962, 0.0]
+ ],
+ "positions": [
+  ["Pt", 0.0, 0.0, 0.0]
+ ],
+ "ecutwfc": 60,
+ "ecutrho": 480,
+ "occupations": "smearing",
+ "smearing": "methfessel-paxton",
+ "degauss": 0.02,
+ "nspin": 1,
+ "conv_thr": "1.0d-9",
+ "mixing_beta": 0.4,
+ "kscf": [12, 12, 12],
+ "knscf": [18, 18, 18],
+ "dos_degauss": 0.01,
+ "dos_deltae": 0.05,
+ "upf": {
+  "Pt.pbe-n-kjpaw_psl.1.0.0.UPF": "9428c97d57d459481728457f576689163d965b359f85a8b811d76099f85f4d48"
+ },
+ "tolerances": {
+  "total_energy_ry": 0.002,
+  "pressure_kbar": 2.0,
+  "dos_at_ef": 0.2
+ },
+ "question": "DRY-RUN CALIBRATION: Does our bulk fcc Pt baseline reproduce total energy, stress, and DOS cleanly across CPU donors, and what surface-slab (Delta G_H* / OER) + Pourbaix recipe should a Catalysis Track Lead define for partner HPC?",
+ "known": null,
+ "about": "Calibration dry-run for the Green Hydrogen & Carbon Capture draft track. Bulk fcc Pt is strictly a pipeline sanity check and electronic DOS reference — NOT a surface catalysis calculation. Real HER/OER electrocatalyst screening requires 30-80 atom vacuum slabs, explicit adsorbate binding energies (Delta G_H* near 0 eV), and electrochemical Pourbaix corrosion stability. Seeking an electrocatalysis Track Lead and HPC partner to design the surface-slab recipe."
+}

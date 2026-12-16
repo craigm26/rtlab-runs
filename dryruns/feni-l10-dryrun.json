@@ -1,0 +1,54 @@
+{
+ "id": "feni-l10-dryrun",
+ "track": "clean-magnets",
+ "recipe": "property",
+ "dry_run": true,
+ "published": true,
+ "material": "L10-FeNi (tetrataenite)",
+ "prefix": "feni",
+ "source": "Pauleve et al., C. R. Acad. Sci. 254, 965 (1962); Lewis et al., J. Phys.: Condens. Matter 26, 064213 (2014)",
+ "doi": "10.1088/0953-8984/26/6/064213",
+ "space_group": "P4/mmm (#123, 2-atom primitive tetragonal cell)",
+ "species": [
+  ["Fe", 55.845, "Fe.pbe-spn-kjpaw_psl.1.0.0.UPF"],
+  ["Ni", 58.6934, "Ni.pbe-spn-kjpaw_psl.1.0.0.UPF"]
+ ],
+ "cell_angstrom": [
+  [2.53285649, 0.0, 0.0],
+  [0.0, 2.53285649, 0.0],
+  [0.0, 0.0, 3.582]
+ ],
+ "positions": [
+  ["Fe", 0.0, 0.0, 0.0],
+  ["Ni", 0.5, 0.5, 0.5]
+ ],
+ "ecutwfc": 60,
+ "ecutrho": 480,
+ "occupations": "smearing",
+ "smearing": "methfessel-paxton",
+ "degauss": 0.02,
+ "nspin": 2,
+ "starting_magnetization": {
+  "Fe": 0.6,
+  "Ni": 0.3
+ },
+ "conv_thr": "1.0d-9",
+ "mixing_beta": 0.3,
+ "kscf": [10, 10, 8],
+ "knscf": [16, 16, 12],
+ "dos_degauss": 0.01,
+ "dos_deltae": 0.05,
+ "upf": {
+  "Fe.pbe-spn-kjpaw_psl.1.0.0.UPF": "a8c4ca198bc91c217b6b05670605b6d0c7865e8d36eb0d2154e9c33ba58e279a",
+  "Ni.pbe-spn-kjpaw_psl.1.0.0.UPF": "f06a3d4b3c29540dd0455c0e4dc99a7021cd5ba36458bc0e13ab9cd3a27efc5a"
+ },
+ "tolerances": {
+  "total_energy_ry": 0.002,
+  "pressure_kbar": 2.0,
+  "tot_mag_bohr": 0.05,
+  "abs_mag_bohr": 0.05
+ },
+ "question": "DRY-RUN CALIBRATION: Does our pinned collinear PBE PAW recipe reproduce tetrataenite (L10-FeNi) total magnetization (~3.2 mu_B/f.u., Ms ~1.48 T) consistently across independent CPU donors before we add spin-orbit MAE?",
+ "known": null,
+ "about": "Calibration dry-run for the Clean Magnets pilot track. L10-FeNi is a rare-earth-free ordered Fe-Ni alloy found in iron meteorites with high saturation magnetization (~1.48 T) and uniaxial anisotropy (~1.1-1.3 MJ/m^3). This Stage-1 collinear dry-run calibrates magnetization and stress on Colab CPU; Stage-2 permanent-magnet screening requires adding non-collinear spin-orbit coupling (lspinorb=.true.) for MAE. Seeking magnetics co-lead review before promoting to jobs/."
+}

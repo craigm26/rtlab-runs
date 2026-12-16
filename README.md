@@ -145,8 +145,8 @@ These are computer models on coarse phonon grids, not experimental measurements.
 ## How to contribute
 
 The full guide is [CONTRIBUTING.md](CONTRIBUTING.md); notes for AI agents are in [AGENTS.md](AGENTS.md).
-To suggest a new published-material calculation for the board, open a
-[job proposal](https://github.com/craigm26/rtlab-runs/issues/new?template=propose-job.yml).
+- **Define a track, critique draft kill gates, or volunteer as Domain Track Lead:** use [define-track.yml](https://github.com/craigm26/rtlab-runs/issues/new?template=define-track.yml) and inspect our 4 SHA-256-UPF-pinned calibration benchmarks in [dryruns/](dryruns/README.md) (`feni-l10-dryrun`, `nafeo2-pbe-dryrun`, `si-diamond-dryrun`, `pt-fcc-dryrun`) or on [matterforhumanity.org/collaborate](https://matterforhumanity.org/collaborate/).
+- **Suggest a new published-material calculation for the board:** open a [job proposal](https://github.com/craigm26/rtlab-runs/issues/new?template=propose-job.yml).
 
 ### Use RT Lab inside Antigravity
 

@@ -416,6 +416,40 @@ class PropertyAndTracksTests(unittest.TestCase):
         self.assertIn('batteries', str(ctx.exception))
         self.assertIn('propose-job.yml', str(ctx.exception))
 
+    def test_dryrun_specs_and_track_definitions(self):
+        tracks_doc = json.loads((ROOT / 'tracks.json').read_text(encoding='utf-8'))
+        by_id = {t['id']: t for t in tracks_doc['tracks']}
+        self.assertEqual(len(by_id), 5)
+
+        for tid, t in by_id.items():
+            for field in ('maturity', 'maturity_label', 'seeking_help', 'target_goals', 'gates_status', 'draft_kill_gates', 'physics_gaps', 'dry_run'):
+                self.assertIn(field, t, f'{tid} missing {field}')
+            self.assertTrue(t['target_goals'], f'{tid} missing target_goals')
+            self.assertTrue(t['draft_kill_gates'], f'{tid} missing draft_kill_gates')
+            self.assertTrue(t['physics_gaps'], f'{tid} missing physics_gaps')
+            dr = t['dry_run']
+            spec_path = ROOT / dr['spec_path']
+            self.assertTrue(spec_path.is_file(), f'missing spec {spec_path} for {tid}')
+            if tid != 'superconductors':
+                spec = json.loads(spec_path.read_text(encoding='utf-8'))
+                self.assertTrue(spec.get('published'), f'{spec_path} must declare published=true')
+                self.assertTrue(spec.get('dry_run'), f'{spec_path} must declare dry_run=true')
+                self.assertEqual(spec.get('track'), tid)
+                self.assertEqual(spec.get('recipe'), 'property')
+                for upf_name, sha in spec['upf'].items():
+                    self.assertRegex(sha, r'^[0-9a-f]{64}$', f'invalid sha256 for {upf_name}')
+                built = run_property.inputs(spec)
+                self.assertEqual(set(built.keys()), {'scf.in', 'nscf.in', 'dos.in'})
+                self.assertIn("calculation='scf'", built['scf.in'])
+                self.assertIn("calculation='nscf'", built['nscf.in'])
+                self.assertIn("fildos='dos.dat'", built['dos.in'])
+
+        # Structured collaboration template exists
+        tpl = (ROOT / '.github' / 'ISSUE_TEMPLATE' / 'define-track.yml').read_text(encoding='utf-8')
+        self.assertIn('Track Lead', tpl)
+        self.assertIn('dryruns/*.json', tpl)
+        self.assertIn('humanitarian', tpl)
+
 
 if __name__ == '__main__':
     unittest.main()

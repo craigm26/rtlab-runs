@@ -1,0 +1,57 @@
+{
+ "id": "nafeo2-pbe-dryrun",
+ "track": "batteries",
+ "recipe": "property",
+ "dry_run": true,
+ "published": true,
+ "material": "alpha-NaFeO2 (layered O3 sodium-ion cathode)",
+ "prefix": "nafeo2",
+ "source": "Takeda et al., Mater. Res. Bull. 29, 659 (1994); Yabuuchi et al., Chem. Rev. 114, 11636 (2014)",
+ "doi": "10.1016/0025-5408(94)90122-8",
+ "space_group": "R-3m (#166, 4-atom rhombohedral primitive cell; Fe-O=2.045 A, Na-O=2.377 A)",
+ "species": [
+  ["Na", 22.989769, "Na.pbe-spn-kjpaw_psl.1.0.0.UPF"],
+  ["Fe", 55.845, "Fe.pbe-spn-kjpaw_psl.1.0.0.UPF"],
+  ["O", 15.999, "O.pbe-n-kjpaw_psl.1.0.0.UPF"]
+ ],
+ "cell_angstrom": [
+  [1.511, -0.87237626, 5.36066667],
+  [0.0, 1.74475251, 5.36066667],
+  [-1.511, -0.87237626, 5.36066667]
+ ],
+ "positions": [
+  ["Na", 0.0, 0.0, 0.0],
+  ["Fe", 0.5, 0.5, 0.5],
+  ["O", 0.233, 0.233, 0.233],
+  ["O", 0.767, 0.767, 0.767]
+ ],
+ "ecutwfc": 60,
+ "ecutrho": 480,
+ "occupations": "smearing",
+ "smearing": "methfessel-paxton",
+ "degauss": 0.02,
+ "nspin": 2,
+ "starting_magnetization": {
+  "Fe": 0.7
+ },
+ "conv_thr": "1.0d-9",
+ "mixing_beta": 0.3,
+ "kscf": [8, 8, 8],
+ "knscf": [12, 12, 12],
+ "dos_degauss": 0.01,
+ "dos_deltae": 0.05,
+ "upf": {
+  "Na.pbe-spn-kjpaw_psl.1.0.0.UPF": "2ef613181778bf298af56327b0ac4ee4c85a8714d7c2967cb3e7e250e3a3404f",
+  "Fe.pbe-spn-kjpaw_psl.1.0.0.UPF": "a8c4ca198bc91c217b6b05670605b6d0c7865e8d36eb0d2154e9c33ba58e279a",
+  "O.pbe-n-kjpaw_psl.1.0.0.UPF": "6d4f573d1f5d8fab1d334ed76fefbac21fdbb2c406af7f85ab8c6aab0e84ccc0"
+ },
+ "tolerances": {
+  "total_energy_ry": 0.004,
+  "pressure_kbar": 3.0,
+  "tot_mag_bohr": 0.1,
+  "abs_mag_bohr": 0.1
+ },
+ "question": "DRY-RUN CALIBRATION: Does our plain-PBE spin-polarized baseline converge cleanly on 4-atom alpha-NaFeO2, and what Hubbard U (DFT+U) and paired desodiated endpoint recipe should a Battery Track Lead standardize before active voltage jobs?",
+ "known": null,
+ "about": "Calibration dry-run for the Cobalt-Free & Solid-State Batteries draft track. Alpha-NaFeO2 is the classic cobalt-free layered sodium-ion cathode (~3.3 V measured vs Na/Na+). IMPORTANT HONEST CAVEAT: plain PBE underestimates transition-metal cathode redox voltages by ~0.5-1.0 V; this dry-run tests spin-polarized convergence and timing only. Seeking a battery electrochemistry Track Lead to define Hubbard U (DFT+U), charged/discharged endpoint pairs, and volume-change gates before promoting jobs to the active board."
+}

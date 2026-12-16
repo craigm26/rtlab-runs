@@ -1,6 +1,6 @@
 {
  "schema": "rtlab.tracks.v1",
- "note": "Open materials research tracks that benefit humanity, powered by pre-registered, SHA-256-pinned Quantum ESPRESSO calculations on published crystals only. No breakthrough material is claimed as found, and this project has made zero experimental measurements. Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through humanitarian and physical-world (environmental) funds. Donors are not paid and the lab takes no payments.",
+ "note": "Open materials research tracks that benefit humanity, powered by pre-registered, SHA-256-pinned Quantum ESPRESSO calculations on published crystals only. Only Superconductors (RT Lab) currently has reconciled kill gates and active donor jobs; Clean Magnets is our pilot dry-run track and the other three tracks are open drafts seeking Domain Track Leads and community review. No breakthrough material is claimed as found, and this project has made zero experimental measurements. Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through humanitarian and physical-world (environmental) funds. Donors are not paid and the lab takes no payments.",
  "default_track": "superconductors",
  "tracks": [
   {
@@ -8,6 +8,9 @@
    "name": "Room-Temperature Superconductors",
    "short_name": "Superconductors",
    "status": "active",
+   "maturity": "active_flagship",
+   "maturity_label": "Active Flagship \u00b7 6 Live Jobs",
+   "seeking_help": "Volunteer CPU donors to confirm all 6 open jobs, plus superconductivity theorists to critique our pre-registered EPW / SSCHA / SCDFT roadmap and propose new published crystal checks.",
    "tagline": "Lossless clean power grids, helium-free hospital MRIs, and compact fusion magnets.",
    "why_humanity": "Every confirmed ambient-pressure superconductor stops working far below room temperature, locking MRI magnets and power demos inside expensive liquid-helium or liquid-nitrogen cryostats. Testing published electron-phonon and hydride claims honestly in public helps separate real paths from hype.",
    "what_qe_computes": "Electron-phonon coupling spectra (alpha2F), phonon stability (soft modes in cm-1), and isotropic Eliashberg transition temperatures on published crystals.",
@@ -19,17 +22,100 @@
    "key_observables": [
     "lambda",
     "lowest_cm1"
-   ]
+   ],
+   "target_goals": [
+    {
+     "metric": "Transition temperature Tc at 1 bar",
+     "target": ">= 293 K (ambient air pressure)",
+     "why": "Eliminates liquid-helium and liquid-nitrogen cryostats; confirmed ambient record stops at 133 K (Hg-1223)."
+    },
+    {
+     "metric": "High-frequency coupling (omega_log & H-share)",
+     "target": "lambda >= 1.5, omega_log >= 80 meV, H participation >= 50%",
+     "why": "Isotropic Eliashberg requires strong coupling in fast light-atom modes (>= 100 meV) to climb toward 293 K."
+    },
+    {
+     "metric": "Thermodynamic & dynamical stability",
+     "target": "PBE hull check + no soft phonons (< -0.5 THz) + anharmonic/ZPE check",
+     "why": "PBEsol-only hulls miss competing hydride phases; harmonic stability alone is insufficient for hydrogen-rich crystals."
+    }
+   ],
+   "gates_status": "reconciled_in_force",
+   "draft_kill_gates": [
+    {
+     "step": 0,
+     "name": "metal",
+     "rule": "DOS(E_F) > 0.01 states/spin/Ry/cell",
+     "status": "in_force",
+     "notes": "Must be metallic at 1 bar."
+    },
+    {
+     "step": 1,
+     "name": "relaxed",
+     "rule": "|final stress| <= 20 kbar",
+     "status": "in_force",
+     "notes": "Unrelaxed cells produce spurious soft modes and inflated lambda (see withdrawn SrNH4B6C6)."
+    },
+    {
+     "step": 2,
+     "name": "stable",
+     "rule": "lowest phonon >= -0.5 THz across computed q-points",
+     "status": "in_force",
+     "notes": "Acoustic sum rule at Gamma; soft modes < -20 cm-1 flag harmonic instability."
+    },
+    {
+     "step": 3,
+     "name": "spectrum_valid",
+     "rule": "mode-sum vs tabulated lambda gap <= 25%",
+     "status": "in_force",
+     "notes": "Rejects numerically inconsistent alpha2F integrations."
+    },
+    {
+     "step": 4,
+     "name": "hydrogen_carries",
+     "rule": "hydrogen participation >= 50%",
+     "status": "in_force",
+     "notes": "Tests whether light-atom vibrations actually carry the coupling."
+    },
+    {
+     "step": 5,
+     "name": "strong_coupling",
+     "rule": "lambda >= 1.5 AND omega_log >= 80 meV",
+     "status": "in_force",
+     "notes": "Passing all 6 gates only earns a harder calculation (dense k/q, EPW, SSCHA), never a superconductor claim."
+    }
+   ],
+   "physics_gaps": [
+    "Harmonic DFPT (ph.x) omits anharmonicity and zero-point energy (ZPE), which strongly shift hydride stability (SSCHA required for real verdicts).",
+    "Isotropic Eliashberg misses multi-gap anisotropy (e.g. MgB2's two gaps; anisotropic EPW required) and non-phonon pairing mechanisms.",
+    "PBEsol convex hulls omit competing PBE hydride phases \u2014 every hydride candidate must be cross-checked on the PBE hull."
+   ],
+   "dry_run": {
+    "id": "mgb2-grid-16",
+    "status": "live_active_benchmark",
+    "spec_path": "jobs/mgb2-grid-16.json",
+    "material": "MgB2 (hexagonal benchmark)",
+    "space_group": "P6/mmm (#191, 3 atoms/cell)",
+    "source_ref": "Nagamatsu et al., Nature 410, 63 (2001); Kong et al., PRB 64, 020501 (2001)",
+    "doi": "10.1038/35065039",
+    "measured_reference": "39 K measured at ambient pressure (two-gap conventional superconductor)",
+    "expected_pbe_note": "Known-answer calibration job live on the board today: reproduces the lab's isotropic QE lambda table within 0.002 (~44 K isotropic Eliashberg).",
+    "est_colab_minutes": "8 min High-RAM / 18 min CPU",
+    "what_it_tests": "Verifies end-to-end Quantum ESPRESSO 7.4 electron-phonon installation and independent donor reproducibility."
+   }
   },
   {
    "id": "batteries",
    "name": "Cobalt-Free & Solid-State Batteries",
    "short_name": "Batteries",
    "status": "accepting-proposals",
+   "maturity": "open_draft_seeking_lead",
+   "maturity_label": "Open Draft \u00b7 Seeking Track Lead",
+   "seeking_help": "Seeking a computational battery electrochemist or lab group to adopt this track: standardize Hubbard U (DFT+U) parameters, paired charged/discharged cathode voltage workflows, and realistic volume-change / stability gates.",
    "tagline": "Safer, earth-abundant sodium-ion and iron-based grid storage without cobalt mining bottlenecks.",
    "why_humanity": "Affordable, fire-resistant energy storage is essential to pair solar and wind power with round-the-clock electricity grids and electric transport without relying on scarce or ethically fraught cobalt supply chains.",
-   "what_qe_computes": "Total energies, hydrostatic stress, spin-polarized electronic structure, and density of states (property recipe) on published sodium-ion cathodes, iron-phosphate frameworks, and solid electrolytes.",
-   "honest_caveat": "Zero-kelvin DFT energies and bulk electronic structure are baseline screening benchmarks; practical batteries depend heavily on electrolyte interfaces, dendrite growth, and synthesis.",
+   "what_qe_computes": "Total energies, hydrostatic stress, spin-polarized electronic structure, and density of states (run_property.py) on published sodium-ion cathodes, iron-phosphate frameworks, and solid electrolytes.",
+   "honest_caveat": "Plain PBE misses transition-metal cathode redox voltages by ~0.5-1.0 V (DFT+U is required), and static 0 K bulk energies cannot predict electrolyte interfaces, dendrite growth, or cycling degradation.",
    "recipes": [
     "property",
     "crystal"
@@ -39,17 +125,98 @@
     "pressure_kbar",
     "tot_mag_bohr",
     "band_gap_ev"
-   ]
+   ],
+   "target_goals": [
+    {
+     "metric": "Average intercalation voltage (cathodes)",
+     "target": "3.0 - 4.2 V vs Na/Na+ (or Li/Li+)",
+     "why": "High energy density while staying inside the liquid/solid electrolyte electrochemical stability window."
+    },
+    {
+     "metric": "Cycling volume change (Delta V / V)",
+     "target": "< 5 - 8% between charged and discharged phases",
+     "why": "Large volume swings crack cathode particles and destroy long-term cycle life."
+    },
+    {
+     "metric": "Solid-electrolyte stability & migration barrier",
+     "target": "Band gap > 3.5 eV, stable vs alkali metal, Ea < 0.35 eV",
+     "why": "Prevents electronic leakage and enables fast room-temperature ion conduction without flammable liquid solvents."
+    },
+    {
+     "metric": "Supply-chain abundance",
+     "target": "Zero cobalt (Co); favor Na, Fe, Mn, P, Si, S, O, Al",
+     "why": "Enables terawatt-hour grid storage without ethical or critical-mineral bottlenecks."
+    }
+   ],
+   "gates_status": "draft_seeking_review",
+   "draft_kill_gates": [
+    {
+     "step": 0,
+     "name": "cobalt_free_published",
+     "rule": "Published crystal structure with zero Co and earth-abundant framework",
+     "status": "draft",
+     "notes": "Prioritizes Na-ion and Fe/Mn-based chemistries."
+    },
+    {
+     "step": 1,
+     "name": "endpoint_stability",
+     "rule": "Both sodiated and desodiated endpoints relaxed (|stress| <= 15 kbar) and near convex hull",
+     "status": "draft",
+     "notes": "Requires paired endpoint jobs + oxygen-evolution check at high voltage."
+    },
+    {
+     "step": 2,
+     "name": "volume_swing",
+     "rule": "|Delta V / V| <= 8% across working Na/Li composition range",
+     "status": "draft",
+     "notes": "Requires vc-relax support in a Track-Lead-reviewed recipe."
+    },
+    {
+     "step": 3,
+     "name": "dft_u_voltage",
+     "rule": "Paired DFT+U average voltage within 3.0-4.2 V vs Na/Na+ (calibrated against NaFeO2 / LiFePO4)",
+     "status": "needs_recipe",
+     "notes": "Requires adding QE HUBBARD (ortho-atomic) card support to run_property.py."
+    },
+    {
+     "step": 4,
+     "name": "ion_transport",
+     "rule": "Electronic gap / polaron check (cathodes) or NEB migration barrier Ea < 0.35 eV (solid electrolytes)",
+     "status": "needs_recipe",
+     "notes": "NEB/AIMD ion mobility exceeds casual Colab CPU and belongs on Partner Lab HPC."
+    }
+   ],
+   "physics_gaps": [
+    "run_property.py currently runs plain PBE without Hubbard U (DFT+U), which systematically underestimates Fe/Mn/V oxide cathode voltages by ~0.5-1.0 V.",
+    "Real voltage and volume-change screening requires paired charged + discharged vc-relax calculations with consistent U values and alkali-metal references.",
+    "Solid-electrolyte ionic conductivity needs nudged elastic band (NEB) or molecular dynamics \u2014 well beyond a single Colab CPU job."
+   ],
+   "dry_run": {
+    "id": "nafeo2-pbe-dryrun",
+    "status": "calibration_dry_run",
+    "spec_path": "dryruns/nafeo2-pbe-dryrun.json",
+    "material": "alpha-NaFeO2 (O3 layered sodium-ion cathode)",
+    "space_group": "R-3m (#166, 4 atoms/rhombohedral cell)",
+    "source_ref": "Takeda et al., Mater. Res. Bull. 29, 659 (1994); Yabuuchi et al., Chem. Rev. 114, 11636 (2014)",
+    "doi": "10.1016/0025-5408(94)90122-8",
+    "measured_reference": "~3.3 V plateau vs Na/Na+ (cobalt-free O3 layered reference cathode)",
+    "expected_pbe_note": "Plain-PBE spin-polarized baseline testing 4-atom Fe-O convergence and Colab timing ONLY \u2014 intentionally posted as a dry-run so battery scientists can specify exact Hubbard U and desodiated endpoint rules.",
+    "est_colab_minutes": "~8-20 min (unmeasured dry-run estimate)",
+    "what_it_tests": "Verifies spin-polarized Na-Fe-O PAW convergence and timing; anchors community discussion on DFT+U recipe design."
+   }
   },
   {
    "id": "climate-catalysts",
    "name": "Green Hydrogen & Carbon Capture",
    "short_name": "Climate Catalysts",
    "status": "accepting-proposals",
+   "maturity": "open_draft_seeking_lead",
+   "maturity_label": "Open Draft \u00b7 Seeking Track Lead + HPC",
+   "seeking_help": "Seeking an electrocatalysis or carbon-capture researcher (and HPC partner) to adopt this track: design surface-slab adsorption workflows (Delta G_H*, OER scaling, Pourbaix stability) or benchmark open MLIP + DFT validation splits.",
    "tagline": "Platinum-free water-splitting electrocatalysts and durable sorbents for clean fuels and emissions capture.",
    "why_humanity": "Industrial green hydrogen and electrochemical fuel synthesis currently lean on scarce platinum-group metals like iridium and platinum. Earth-abundant oxide, nitride, and carbide catalysts could cut clean-fuel costs dramatically.",
-   "what_qe_computes": "Spin-polarized total energies, density of states at the Fermi level, d-band electronic structure, and stress on published earth-abundant catalyst and sorbent crystal benchmarks (property recipe).",
-   "honest_caveat": "Bulk crystal electronic descriptors are early screening proxies; true catalytic activity requires explicit solvated surface overpotentials and long-term corrosion stability.",
+   "what_qe_computes": "Bulk electronic density of states, d-band electronic structure, and stress via run_property.py today (pipeline sanity check only); true electrocatalysis screening requires surface slabs with explicit adsorbates and solvation/Pourbaix checks.",
+   "honest_caveat": "Catalysis happens on surfaces in liquid electrolyte under applied voltage \u2014 NOT in bulk crystals. Bulk DOS is only a coarse sanity check; real screening requires 30-80 atom vacuum slabs (better suited to Partner Lab HPC than casual Colab CPU).",
    "recipes": [
     "property"
    ],
@@ -58,17 +225,79 @@
     "dos_at_ef",
     "tot_mag_bohr",
     "pressure_kbar"
-   ]
+   ],
+   "target_goals": [
+    {
+     "metric": "Hydrogen evolution (HER) binding free energy Delta G_H*",
+     "target": "|Delta G_H*| <= 0.10 eV (close to thermoneutral 0 eV)",
+     "why": "Sabatier optimum for platinum-free green hydrogen electrolyzers."
+    },
+    {
+     "metric": "Oxygen evolution (OER) theoretical overpotential",
+     "target": "eta_OER <= 0.35 - 0.45 V (replacing IrO2/RuO2)",
+     "why": "OER at the anode is the main energy-loss and scarce-iridium bottleneck in PEM water electrolysis."
+    },
+    {
+     "metric": "Electrochemical Pourbaix stability",
+     "target": "Corrosion-resistant at operating pH and applied potential",
+     "why": "Many active non-precious catalysts dissolve rapidly in acidic electrolyzers."
+    }
+   ],
+   "gates_status": "draft_seeking_review",
+   "draft_kill_gates": [
+    {
+     "step": 0,
+     "name": "pgm_free_published",
+     "rule": "Zero Pt, Ir, Ru, Rh, Pd, Os; earth-abundant carbide, nitride, phosphide, sulfide, or oxide",
+     "status": "draft",
+     "notes": "Directly targets the platinum-group bottleneck in electrolyzers."
+    },
+    {
+     "step": 1,
+     "name": "pourbaix_precheck",
+     "rule": "Bulk thermodynamic & Pourbaix stability check at target pH / potential (Materials Project / literature)",
+     "status": "draft",
+     "notes": "Kills catalysts that dissolve immediately before spending slab DFT compute."
+    },
+    {
+     "step": 2,
+     "name": "slab_adsorption_energy",
+     "rule": "Explicit vacuum slab + adsorbate relaxation yielding |Delta G_H*| <= 0.10 eV or competitive OER overpotential",
+     "status": "needs_recipe",
+     "notes": "Requires a new slab-relaxation recipe with dipole correction & ZPE/entropy terms \u2014 best run on Partner Lab HPC."
+    }
+   ],
+   "physics_gaps": [
+    "Bulk SCF + DOS (run_property.py) CANNOT compute catalytic activity or adsorption free energies \u2014 real catalysis is a surface + solvent + applied-potential phenomenon.",
+    "30-80 atom surface slabs with adsorbates exceed casual Colab CPU budgets; this track naturally pairs MLIP pre-screening (e.g. Open Catalyst benchmarks) with Partner Lab HPC DFT spot-checks.",
+    "Explicit solvation, pH, and electrochemical Pourbaix dissolution stability are essential to avoid false positives."
+   ],
+   "dry_run": {
+    "id": "pt-fcc-dryrun",
+    "status": "calibration_dry_run",
+    "spec_path": "dryruns/pt-fcc-dryrun.json",
+    "material": "Pt (fcc bulk reference metal)",
+    "space_group": "Fm-3m (#225, 1 atom/cell)",
+    "source_ref": "Hammer & Norskov, Adv. Catal. 45, 71 (2000)",
+    "doi": "10.1016/S0360-0564(02)45013-4",
+    "measured_reference": "Benchmark HER catalyst (|Delta G_H*| ~ 0.09 eV on Pt(111) slab; bulk fcc a = 3.924 A)",
+    "expected_pbe_note": "Strictly a 1-atom bulk electronic DOS pipeline check \u2014 NOT a surface catalysis model. Posted transparently to invite catalysis researchers and HPC partners to define the slab recipe.",
+    "est_colab_minutes": "~2-5 min (unmeasured dry-run estimate)",
+    "what_it_tests": "Baseline PAW convergence and DOS(E_F) reproducibility for Pt; anchors community design of the Stage-2 surface-slab workflow."
+   }
   },
   {
    "id": "clean-magnets",
    "name": "Rare-Earth-Free Wind & EV Magnets",
    "short_name": "Clean Magnets",
    "status": "accepting-proposals",
+   "maturity": "pilot_dry_run",
+   "maturity_label": "Pilot Dry-Run \u00b7 Seeking Magnetics Co-Lead",
+   "seeking_help": "Seeking a computational magnetics researcher, PhD student, or partner lab to co-lead Track #2: review our L10-FeNi dry-run, validate a spin-orbit MAE recipe (noncolin=.true., lspinorb=.true.), and lock in permanent-magnet kill gates.",
    "tagline": "Iron-nitride and manganese-based permanent magnets for wind turbines and electric motors.",
    "why_humanity": "Direct-drive wind generators and high-efficiency electric motors rely heavily on rare-earth elements whose mining and refining carry severe environmental and supply-chain risks. Abundant iron- and manganese-based magnetic phases offer a cleaner path.",
-   "what_qe_computes": "Spin-polarized total and absolute magnetic moments (Bohr magnetons per cell), total energy differences between magnetic orderings, and stress on published magnetic crystal phases (property recipe).",
-   "honest_caveat": "Collinear magnetization is an initial screening metric; commercial permanent magnets also require strong magnetocrystalline anisotropy (spin-orbit coupling), high Curie temperature, and coercivity.",
+   "what_qe_computes": "Collinear spin-polarized magnetic moments (Bohr magnetons/cell), total energy differences between magnetic orderings, and stress via run_property.py today; planned Stage-2 extension adds spin-orbit coupling for uniaxial magnetocrystalline anisotropy (MAE).",
+   "honest_caveat": "Collinear magnetization alone only screens for strong magnetic moments \u2014 without uniaxial magnetocrystalline anisotropy (MAE), high Curie temperature, and coercivity, a crystal is just a soft magnet rather than a permanent magnet.",
    "recipes": [
     "property"
    ],
@@ -77,17 +306,98 @@
     "abs_mag_bohr",
     "total_energy_ry",
     "pressure_kbar"
-   ]
+   ],
+   "target_goals": [
+    {
+     "metric": "Saturation magnetization Ms",
+     "target": ">= 1.0 - 1.6 T (high mu_B / cell volume)",
+     "why": "Sets maximum theoretical energy product (BH)_max for compact wind generators and EV motors."
+    },
+    {
+     "metric": "Uniaxial magnetocrystalline anisotropy (MAE / K1)",
+     "target": ">= 1.0 - 2.0 MJ/m^3 (non-cubic uniaxial lattice)",
+     "why": "Essential to resist demagnetization; cubic phases have near-zero uniaxial MAE and act as soft magnets."
+    },
+    {
+     "metric": "Curie temperature Tc",
+     "target": ">= 550 K",
+     "why": "Motor rotors and offshore generators run hot (120-180 C); magnets must retain moment at operating temperature."
+    },
+    {
+     "metric": "Phase stability & element abundance",
+     "target": "E_above_hull <= 50 meV/atom; zero Nd/Dy/Tb/Pr/Sm/Co",
+     "why": "Eliminates rare-earth and cobalt supply-chain bottlenecks while staying realistically synthesizable."
+    }
+   ],
+   "gates_status": "draft_seeking_review",
+   "draft_kill_gates": [
+    {
+     "step": 0,
+     "name": "abundant_non_cubic",
+     "rule": "Zero rare-earth / Co elements AND non-cubic uniaxial symmetry (tetragonal, hexagonal, or rhombohedral)",
+     "status": "draft",
+     "notes": "Immediate structural pre-filter; cubic lattices cannot deliver uniaxial permanent-magnet anisotropy."
+    },
+    {
+     "step": 1,
+     "name": "relaxed_hull",
+     "rule": "|stress| <= 20 kbar AND PBE E_above_hull <= 50 meV/atom (or validated metastable ordering)",
+     "status": "draft",
+     "notes": "Seeking domain feedback on acceptable metastability window (e.g. L10-FeNi and Fe16N2 are metastable)."
+    },
+    {
+     "step": 2,
+     "name": "strong_moment",
+     "rule": "Collinear saturation magnetization Ms >= 1.0 T (computed from tot_mag_bohr / cell volume)",
+     "status": "draft",
+     "notes": "Already testable today on Colab CPU with run_property.py (nspin=2)."
+    },
+    {
+     "step": 3,
+     "name": "ferromagnetic_ground_state",
+     "rule": "FM energy lower than competing AFM ordering (Delta E_FM-AFM > 25 meV/magnetic atom proxy for Tc)",
+     "status": "draft",
+     "notes": "Requires paired FM + AFM jobs; seeking magnetics review on exchange-coupling proxy thresholds."
+    },
+    {
+     "step": 4,
+     "name": "uniaxial_mae",
+     "rule": "Spin-orbit MAE K1 >= 1.0 MJ/m^3 along easy axis (requires Stage-2 SOC recipe)",
+     "status": "needs_recipe",
+     "notes": "Not yet in run_property.py \u2014 needs a community-reviewed noncolin=.true. + lspinorb=.true. force-theorem or total-energy recipe."
+    }
+   ],
+   "physics_gaps": [
+    "run_property.py currently runs scalar-relativistic collinear PBE (nspin=2), which gives magnetization Ms but NOT magnetocrystalline anisotropy (MAE).",
+    "MAE is tiny (~0.1-1 meV/atom) and demands fully relativistic pseudopotentials, spin-orbit coupling, and dense k-mesh convergence checks.",
+    "True coercivity depends on microstructure, grain boundaries, and pinning \u2014 DFT screens intrinsic upper bounds only."
+   ],
+   "dry_run": {
+    "id": "feni-l10-dryrun",
+    "status": "calibration_dry_run",
+    "spec_path": "dryruns/feni-l10-dryrun.json",
+    "material": "L10-FeNi (tetrataenite)",
+    "space_group": "P4/mmm (#123, 2 atoms/cell)",
+    "source_ref": "Pauleve et al., C. R. Acad. Sci. 254, 965 (1962); Lewis et al., J. Phys.: Condens. Matter 26, 064213 (2014)",
+    "doi": "10.1088/0953-8984/26/6/064213",
+    "measured_reference": "Ms ~ 1.48 T (~3.2 mu_B/f.u.), uniaxial MAE ~ 1.1-1.3 MJ/m^3, Tc ~ 820 K",
+    "expected_pbe_note": "Fast 2-atom Colab CPU dry-run calibrating collinear magnetization and stress via PSlibrary 1.0.0 PAW UPFs. Open for magnetics researchers to test and critique before promoting to jobs/.",
+    "est_colab_minutes": "~5-15 min (unmeasured dry-run estimate)",
+    "what_it_tests": "Stage-1 collinear spin-polarized magnetization & stress reproducibility across independent donors; establishes baseline before adding Stage-2 spin-orbit MAE."
+   }
   },
   {
    "id": "clean-solar",
    "name": "Lead-Free Solar & Power Electronics",
    "short_name": "Clean Solar",
    "status": "accepting-proposals",
+   "maturity": "open_draft_seeking_lead",
+   "maturity_label": "Open Draft \u00b7 Seeking Track Lead",
+   "seeking_help": "Seeking a computational photovoltaics or semiconductor physicist to adopt this track: define band-gap correction workflows (HSE06 / mBJ / GW on partner HPC), direct-vs-indirect band-path checks, and defect-tolerance benchmarks.",
    "tagline": "Non-toxic tandem photovoltaics and wide-bandgap semiconductors for efficient power conversion.",
    "why_humanity": "Replacing toxic lead in high-efficiency perovskite solar absorbers and improving wide-bandgap power semiconductors can lower clean-electricity costs and cut power-conversion losses across grids and chargers.",
-   "what_qe_computes": "Kohn-Sham band gaps (eV), electronic density of states, total energies, and cell stress on published lead-free chalcogenide, double-perovskite, and wide-bandgap crystal benchmarks (property recipe).",
-   "honest_caveat": "Standard semilocal DFT (PBE/LDA) systematically underestimates semiconductor band gaps; donated runs verify reproducible DFT baselines rather than final device efficiency.",
+   "what_qe_computes": "Fixed-occupation Kohn-Sham band gaps (eV), electronic density of states, total energies, and cell stress on published lead-free chalcogenide, double-perovskite, and wide-bandgap crystal benchmarks (run_property.py).",
+   "honest_caveat": "Standard semilocal DFT (PBE) systematically underestimates semiconductor band gaps by 30-50% (sometimes predicting metallic behavior for real absorbers); donated PBE runs verify reproducible baselines rather than final optical gaps or device efficiency.",
    "recipes": [
     "property"
    ],
@@ -95,7 +405,73 @@
     "band_gap_ev",
     "total_energy_ry",
     "pressure_kbar"
-   ]
+   ],
+   "target_goals": [
+    {
+     "metric": "Direct optical band gap (PV absorbers)",
+     "target": "1.1 - 1.5 eV (single-junction) or 1.7 - 1.9 eV (tandem top cell)",
+     "why": "Shockley-Queisser detailed-balance optimum for sunlight harvesting; indirect gaps require thicker films."
+    },
+    {
+     "metric": "Carrier effective masses (m_e*, m_h*)",
+     "target": "< 0.5 m_e along transport directions",
+     "why": "Light carriers travel further before recombining, enabling high collection efficiency."
+    },
+    {
+     "metric": "Non-toxicity & stability",
+     "target": "Zero Pb/Cd/As; moisture- & phase-stable (E_hull <= 30 meV/atom)",
+     "why": "Avoids toxic lead leakage and rapid humidity degradation seen in halide perovskites."
+    }
+   ],
+   "gates_status": "draft_seeking_review",
+   "draft_kill_gates": [
+    {
+     "step": 0,
+     "name": "nontoxic_published",
+     "rule": "Published crystal structure with zero Pb, Cd, Hg, or Tl",
+     "status": "draft",
+     "notes": "Focuses on chalcogenide perovskites (e.g. BaZrS3), double perovskites, and abundant wide-bandgap oxides/nitrides."
+    },
+    {
+     "step": 1,
+     "name": "pbe_baseline_sanity",
+     "rule": "Converged fixed-occupation PBE stress & DOS baseline (explicitly tagged as PBE lower bound)",
+     "status": "draft",
+     "notes": "Already runnable via run_property.py; must never be confused with experimental optical gap."
+    },
+    {
+     "step": 2,
+     "name": "hybrid_or_gw_gap",
+     "rule": "HSE06 / mBJ / G0W0 direct band gap in target PV or wide-bandgap window",
+     "status": "needs_recipe",
+     "notes": "Hybrid functional or GW verification requires a Track-Lead-reviewed recipe and likely Partner Lab HPC."
+    },
+    {
+     "step": 3,
+     "name": "effective_mass_and_absorption",
+     "rule": "High-symmetry band-path direct gap confirmation + m* < 0.5 m_e + strong band-edge optical absorption",
+     "status": "needs_recipe",
+     "notes": "Requires bands.x k-path + optical matrix elements."
+    }
+   ],
+   "physics_gaps": [
+    "Standard PBE systematically underestimates semiconductor band gaps by 30-50%, making plain PBE unsuitable as a final solar-absorber kill gate.",
+    "Distinguishing direct vs indirect gaps and computing carrier effective masses requires high-symmetry k-path band structure calculations (bands.x), not just uniform NSCF grids.",
+    "Defect tolerance (shallow vs deep traps) requires large supercells and hybrid functionals \u2014 best tackled with Partner Lab HPC."
+   ],
+   "dry_run": {
+    "id": "si-diamond-dryrun",
+    "status": "calibration_dry_run",
+    "spec_path": "dryruns/si-diamond-dryrun.json",
+    "material": "Si (diamond semiconductor baseline)",
+    "space_group": "Fd-3m (#227, 2 atoms/cell)",
+    "source_ref": "Bludau, Onton & Heinke, J. Appl. Phys. 45, 1846 (1974)",
+    "doi": "10.1063/1.1663501",
+    "measured_reference": "1.12 eV measured indirect band gap at room temperature",
+    "expected_pbe_note": "Fast 2-atom calibration dry-run reproducing the classic ~0.6 eV PBE gap \u2014 intentionally highlighting PBE band-gap underestimation so PV scientists can define our HSE06/mBJ upgrade path.",
+    "est_colab_minutes": "~2-5 min (unmeasured dry-run estimate)",
+    "what_it_tests": "Verifies fixed-occupation HOMO/LUMO gap extraction in run_property.py + judge.py before tackling lead-free absorbers like BaZrS3."
+   }
   }
  ]
 }

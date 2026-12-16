@@ -1,0 +1,65 @@
+name: Define a track / Review dry-run benchmark / Track Lead
+description: Review draft kill gates, test or improve a calibration dry-run benchmark, propose missing QE physics recipes, or volunteer as a domain Track Lead / Co-Lead
+title: "Track feedback: "
+labels: [track-collaboration]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Help define the science for **Matter for Humanity** ([matterforhumanity.org](https://matterforhumanity.org)).
+
+        Only **superconductors** (RT Lab) currently has reconciled kill gates and active donor jobs. The other four tracks (**clean-magnets** pilot, **batteries**, **clean-solar**, and **climate-catalysts**) ship transparent **draft goals**, **draft kill gates**, and **calibration dry-run specs** specifically so domain scientists, grad students, and partner labs can tear them apart, tighten them, or adopt a track as Lead / Co-Lead.
+
+        **Published materials only** — never include unpublished or private candidates. **Public-benefit mission:** any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
+  - type: dropdown
+    id: track
+    attributes:
+      label: Materials research track
+      options:
+        - clean-magnets (Pilot dry-run — Rare-Earth-Free Wind & EV Magnets)
+        - batteries (Open draft — Cobalt-Free & Solid-State Batteries)
+        - clean-solar (Open draft — Lead-Free Solar & Power Electronics)
+        - climate-catalysts (Open draft — Green Hydrogen & Carbon Capture)
+        - superconductors (Active flagship — RT Lab Room-Temperature Superconductors)
+        - suggest a new humanitarian materials track
+    validations:
+      required: true
+  - type: dropdown
+    id: role
+    attributes:
+      label: How would you like to help?
+      options:
+        - Critique or tighten the draft kill gates / figures of merit
+        - Review or test a calibration dry-run benchmark (dryruns/*.json)
+        - Propose a missing QE recipe (e.g. spin-orbit MAE, DFT+U, HSE06/GW, surface slabs)
+        - Volunteer as Domain Track Lead / Co-Lead or Scientific Advisor
+        - Share a dry-run timing / output log from Colab or local QE
+    validations:
+      required: true
+  - type: textarea
+    id: feedback
+    attributes:
+      label: Technical feedback, proposed gates, or dry-run notes
+      description: "Be blunt and quantitative. What is wrong with our draft targets or dry-run inputs? Which published benchmark crystal, functional/Hubbard U, pseudopotential, or kill-gate threshold should replace it?"
+      placeholder: "e.g. For clean-magnets, L10-FeNi collinear Ms is a good first sanity check, but MAE needs noncolin=.true. + lspinorb=.true. with a denser k-mesh (16x16x12) and force-theorem comparison..."
+    validations:
+      required: true
+  - type: textarea
+    id: references
+    attributes:
+      label: Literature references / DOIs / benchmark datasets (optional)
+      description: "Cite peer-reviewed papers, benchmark databases (Materials Project, Alexandria, OQMD, Open Catalyst), or QE input conventions."
+  - type: input
+    id: background
+    attributes:
+      label: Your background & whether we may credit you (optional)
+      description: "Optional — e.g. 'PhD student in computational magnetics, OK to credit by GitHub handle' or 'Anonymous reviewer'."
+  - type: checkboxes
+    id: honesty
+    attributes:
+      label: Public-science confirmation
+      options:
+        - label: This feedback references published materials and public methods only (no unpublished or private candidates).
+          required: true
+        - label: I understand Matter for Humanity takes no payments and pays no donors; all track definitions and benchmarks are open under CC BY 4.0 / MIT.
+          required: true

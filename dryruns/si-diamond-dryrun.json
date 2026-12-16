@@ -1,0 +1,46 @@
+{
+ "id": "si-diamond-dryrun",
+ "track": "clean-solar",
+ "recipe": "property",
+ "dry_run": true,
+ "published": true,
+ "material": "Si (diamond semiconductor baseline)",
+ "prefix": "si",
+ "source": "Bludau, Onton & Heinke, J. Appl. Phys. 45, 1846 (1974)",
+ "doi": "10.1063/1.1663501",
+ "space_group": "Fd-3m (#227, 2-atom fcc primitive cell; Si-Si=2.352 A)",
+ "species": [
+  ["Si", 28.085, "Si.pbe-n-kjpaw_psl.1.0.0.UPF"]
+ ],
+ "cell_angstrom": [
+  [0.0, 2.7155, 2.7155],
+  [2.7155, 0.0, 2.7155],
+  [2.7155, 2.7155, 0.0]
+ ],
+ "positions": [
+  ["Si", 0.0, 0.0, 0.0],
+  ["Si", 0.25, 0.25, 0.25]
+ ],
+ "ecutwfc": 50,
+ "ecutrho": 400,
+ "occupations": "fixed",
+ "nbnd": 8,
+ "nspin": 1,
+ "conv_thr": "1.0d-9",
+ "mixing_beta": 0.4,
+ "kscf": [8, 8, 8],
+ "knscf": [12, 12, 12],
+ "dos_degauss": 0.01,
+ "dos_deltae": 0.05,
+ "upf": {
+  "Si.pbe-n-kjpaw_psl.1.0.0.UPF": "8f630aadb55097e3b456a4a7c49b0aabafb5c4b8ef586ff15fe247f98361d39e"
+ },
+ "tolerances": {
+  "total_energy_ry": 0.002,
+  "pressure_kbar": 2.0,
+  "band_gap_ev": 0.03
+ },
+ "question": "DRY-RUN CALIBRATION: Does our fixed-occupation PBE PAW baseline reproduce the standard silicon Kohn-Sham gap (~0.6 eV vs 1.12 eV measured), and what hybrid (HSE06/mBJ) or partner-HPC recipe should a Solar Track Lead define for lead-free absorbers like BaZrS3?",
+ "known": null,
+ "about": "Calibration dry-run for the Lead-Free Solar & Power Electronics draft track. Diamond silicon has a measured indirect band gap of 1.12 eV at room temperature, while standard PBE gives ~0.6 eV — transparently demonstrating PBE band-gap underestimation before screening real lead-free photovoltaic candidates (such as BaZrS3 or Cs2AgBiBr6). Seeking a PV/semiconductor Track Lead to specify hybrid DFT / band-path effective-mass criteria."
+}
