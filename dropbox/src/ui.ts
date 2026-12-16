@@ -192,9 +192,10 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
   <header class="masthead">
     <div class="brand"><b>RT Lab</b> <span>· Send a run</span></div>
     <nav class="nav" aria-label="Links">
-      <a href="https://craigmerry.com/rtlab/start.html#missions">Research tracks</a>
-      <a href="https://craigmerry.com/rtlab/">Notebook</a>
-      <a href="https://github.com/${safeRepo}/blob/main/board.json">Board</a>
+      <a href="https://matterforhumanity.org">Matter for Humanity</a>
+      <a href="https://matterforhumanity.org/tracks/">Research tracks</a>
+      <a href="https://matterforhumanity.org/board/">Board</a>
+      <a href="https://craigmerry.com/rtlab/">RT Lab</a>
       <a href="https://github.com/${safeRepo}">Code</a>
     </nav>
   </header>
@@ -255,7 +256,7 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
         <div id="file-alert" class="alert error" role="alert" hidden></div>
         <details id="make-guide" class="guide">
           <summary><strong>No file yet? Make one in Google Colab</strong> (10 to 30 min, zero coding — Google AI Pro / Ultra credits work)</summary>
-          <p class="muted" style="margin-top:8px">Have <strong>Google AI Pro</strong> or <strong>Google AI Ultra</strong>? Your plan already includes monthly Colab compute units that expire unused. One CPU run uses ~0.03–0.15 of a single unit to independently double-check a published crystal calculation (or run a credit-capped batch of several jobs in one tab). New to superconductivity? <a href="https://craigmerry.com/rtlab/start.html" target="_blank" rel="noopener">Read the 2-minute plain-English guide</a>.</p>
+          <p class="muted" style="margin-top:8px">Have <strong>Google AI Pro</strong> or <strong>Google AI Ultra</strong>? Your plan already includes monthly Colab compute units that expire unused. One CPU run uses ~0.03–0.15 of a single unit to independently double-check a published crystal calculation (or run a credit-capped batch of several jobs in one tab). New to open materials compute? <a href="https://matterforhumanity.org/donate/" target="_blank" rel="noopener">Start at matterforhumanity.org/donate</a>.</p>
           <ol class="guide-steps">
             <li><strong>Check you have Colab compute units.</strong> Open <a href="https://colab.research.google.com/" target="_blank" rel="noopener">Colab</a> and choose <em>Runtime &rarr; View resources</em> to see your balance. Even 0.2 units is plenty.</li>
             <li><strong>Open the 1-click Auto-Donor notebook</strong> (or run <span id="guide-job">a job that needs a run</span> directly):
@@ -352,7 +353,7 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
   </aside>
 
   <footer>
-    <span>RT Lab · run files shared under CC BY 4.0</span>
+    <span>Matter for Humanity · RT Lab · run files shared under CC BY 4.0</span>
     <span><a href="https://github.com/${safeRepo}/issues/new?template=submit-run.yml">Send by GitHub issue instead</a></span>
   </footer>
 </div>

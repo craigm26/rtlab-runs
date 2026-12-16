@@ -1,14 +1,9 @@
-# RT Lab runs
+# Matter for Humanity / RT Lab runs
 
-Donated calculations for [RT Lab](https://craigmerry.com/rtlab/), a public notebook of one person's search for a
-room-temperature superconductor. No room-temperature superconductor is claimed as found. Every number is a computer
-model of a published material, and the board says which ones a second independent person has reproduced.
+Donated Quantum ESPRESSO calculations powering **[Matter for Humanity](https://matterforhumanity.org)** (5 humanitarian & environmental materials tracks) and its flagship room-temperature superconductivity notebook, **[RT Lab](https://craigmerry.com/rtlab/)**. No room-temperature superconductor is claimed as found, and this project has made zero experimental measurements. Every number is a computer model of a published material, and the board says which ones a second independent person has reproduced.
 
-> **New to superconductivity? Have Google AI Pro or Google AI Ultra?**
-> Your plan already includes monthly Google Colab compute units that expire if unused. Read the 2-minute plain-English
-> guide at **[craigmerry.com/rtlab/start.html](https://craigmerry.com/rtlab/start.html)** to see why lossless
-> room-temperature electricity could reshape clean power grids, helium-free medical MRIs, and fusion magnets — and how
-> a single 10-minute browser click (zero coding, ~0.03–0.15 of one unit) independently double-checks real physics.
+> **New here? Have Google AI Pro or Google AI Ultra?**
+> Your plan already includes monthly Google Colab compute units that expire if unused. Visit **[matterforhumanity.org/donate](https://matterforhumanity.org/donate/)** to see what your spare credits do across 5 humanitarian materials tracks — and how a single 10-minute browser click (zero coding, ~0.03–0.15 of one unit) independently double-checks real physics.
 
 **Public-benefit mission:** Any discovery from this project will go toward development and licensing dedicated to
 benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the
@@ -21,7 +16,7 @@ lab takes no payments.
 Open **[Donate a run (Auto-Donor) in Colab](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/auto-donor.ipynb)**
 and choose **Runtime → Run all**.
 
-- **Choose a humanitarian materials research track:** filter to `all active tracks`, `superconductors` (6 active jobs today), `batteries`, `climate-catalysts`, `clean-magnets`, or `clean-solar` right in Step 1 (see [tracks.json](tracks.json) and **[craigmerry.com/rtlab/start.html#missions](https://craigmerry.com/rtlab/start.html#missions)**).
+- **Choose a humanitarian materials research track:** filter to `all active tracks`, `superconductors` (6 active jobs today), `batteries`, `climate-catalysts`, `clean-magnets`, or `clean-solar` right in Step 1 (see [tracks.json](tracks.json) and **[matterforhumanity.org/tracks](https://matterforhumanity.org/tracks/)**).
 - Supports both **single runs** and **bounded bulk batches**: set `max_runs` (`1..10`), fail-closed `max_credit_units` (hard-clamped `<= 5.0` units per browser session), and `max_minutes_budget` right in Step 1 to run multiple distinct needed jobs back-to-back without repeating a job.
 - Downloads and SHA-256-verifies the pinned `run.py` and job file from each job's committed notebook, runs Quantum ESPRESSO 7.4 on CPU (no GPU needed; High-RAM is ~2x faster), plots your results, downloads each `.tgz` (with direct per-run Save links), prints a prefilled submission link, and **automatically disconnects the VM** when done so no extra compute units are burned.
 - Asks for no password, token, or Drive access and sends nothing on its own.
