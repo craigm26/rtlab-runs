@@ -870,9 +870,13 @@ describe('UI, /api/jobs, and /healthz', () => {
     assert.equal(/@import/i.test(html), false);
     assert.equal(/fonts\.googleapis|cdn\.|unpkg\.|jsdelivr/i.test(html), false);
 
-    // Job cards include Open in Colab links in both picker and guide
+    // Job cards include Open in Colab links and multi-track filter pills
     assert.ok(html.includes('job-colab'));
     assert.ok(html.includes('guide-jobs'));
+    assert.ok(html.includes('guide-tracks'));
+    assert.ok(html.includes('pill-track'));
+    assert.ok(html.includes('https://craigmerry.com/rtlab/start.html#missions'));
+    assert.ok(html.includes('climate-catalysts'));
     assert.ok(html.includes("a.textContent = 'Open in Colab'"));
 
     // Inline script compiles cleanly without syntax errors

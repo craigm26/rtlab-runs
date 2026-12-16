@@ -21,6 +21,7 @@ lab takes no payments.
 Open **[Donate a run (Auto-Donor) in Colab](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/auto-donor.ipynb)**
 and choose **Runtime → Run all**.
 
+- **Choose a humanitarian materials research track:** filter to `all active tracks`, `superconductors` (6 active jobs today), `batteries`, `climate-catalysts`, `clean-magnets`, or `clean-solar` right in Step 1 (see [tracks.json](tracks.json) and **[craigmerry.com/rtlab/start.html#missions](https://craigmerry.com/rtlab/start.html#missions)**).
 - Supports both **single runs** and **bounded bulk batches**: set `max_runs` (`1..10`), fail-closed `max_credit_units` (hard-clamped `<= 5.0` units per browser session), and `max_minutes_budget` right in Step 1 to run multiple distinct needed jobs back-to-back without repeating a job.
 - Downloads and SHA-256-verifies the pinned `run.py` and job file from each job's committed notebook, runs Quantum ESPRESSO 7.4 on CPU (no GPU needed; High-RAM is ~2x faster), plots your results, downloads each `.tgz` (with direct per-run Save links), prints a prefilled submission link, and **automatically disconnects the VM** when done so no extra compute units are burned.
 - Asks for no password, token, or Drive access and sends nothing on its own.
@@ -65,8 +66,8 @@ Or donate a single run or bounded multi-job batch from a terminal or AI agent:
 
 ```bash
 rtlab-donate mgb2-grid-40 --submit --name "your board name"
-rtlab-donate auto --max-runs 4 --budget-units 0.5 --submit --name "your board name"
-# (or from a checkout: python3 donate.py auto --max-runs 4 --budget-units 0.5 --submit)
+rtlab-donate auto --track superconductors --max-runs 4 --budget-units 0.5 --submit --name "your board name"
+# (or from a checkout: python3 donate.py auto --track batteries --max-runs 4 --budget-units 0.5 --submit)
 ```
 
 **Fail-closed spending guards:** never starts if your balance is below `--floor` (minimum 10 units), never spends more
@@ -105,8 +106,8 @@ Representing a university HPC cluster, national lab (ACCESS / NERSC / EuroHPC), 
 
 ## How a result is trusted
 
-1. **Recheck.** `judge.py` rebuilds every input from the job file and requires the donor's inputs to match byte for byte.
-   For stable runs, it integrates the raw `a2F.dos*` spectra and requires them to agree with the `lambda` table QE printed.
+1. **Recheck.** `judge.py` rebuilds every input from the job file (`run.py` for `mgb2`/`crystal` electron-phonon jobs, `run_property.py` for general `property` SCF + NSCF + DOS / magnetism / band-gap jobs) and requires the donor's inputs to match byte for byte.
+   For stable electron-phonon runs, it integrates the raw `a2F.dos*` spectra and requires them to agree with the `lambda` table QE printed. For `property` runs, it extracts total energy, hydrostatic pressure, spin magnetization (when `nspin=2`), band gap, and Fermi-level DOS from `scf.out`/`nscf.out`/`dos.dat`.
    Known-answer jobs must match the known answer within the job's declared `agree_within`.
 2. **Reproduce.** One run is only *unconfirmed* (or *unstable* if a `crystal` job has a soft phonon mode below
    `-20 cm⁻¹`, excluding the three acoustic modes at Γ).

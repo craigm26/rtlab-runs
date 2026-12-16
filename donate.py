@@ -9,9 +9,9 @@
 
   Keep donating spare monthly Colab units automatically (zero `git pull` needed):
     donate.py wizard                  guided interactive setup (monthly cap, floor, machine, timer)
-    donate.py setup --monthly-units 40 --machine cpu-highmem --name "Ada"
-    donate.py auto                    donate one needed run if this month's budget allows (submits it)
-    donate.py auto --max-runs 4 --budget-units 0.5 [--local] [--submit]
+    donate.py setup --monthly-units 40 --machine cpu-highmem --name "Ada" [--track all]
+    donate.py auto [--track superconductors]
+    donate.py auto --max-runs 4 --budget-units 0.5 [--track batteries] [--local] [--submit]
                                       donate a bounded batch of distinct needed jobs under a credit cap
     donate.py auto --local [--submit] pick a needed job and run it on your own CPU (no Colab needed)
     donate.py timer                   install daily `auto` + 30-min watchdog (systemd / launchd / cron)
@@ -45,6 +45,7 @@ import judge             # noqa: E402
 REPO = 'craigm26/rtlab-runs'
 RAW_MAIN = f'https://raw.githubusercontent.com/{REPO}/main/'
 MACHINES = {'cpu', 'cpu-highmem'}
+VALID_TRACKS = ('all', 'superconductors', 'batteries', 'climate-catalysts', 'clean-magnets', 'clean-solar')
 TYPICAL_UNITS_PER_HOUR = {'cpu': 0.08, 'cpu-highmem': 0.26}
 MIN_MINUTES = 30
 MAX_MINUTES = 240
@@ -152,14 +153,16 @@ def parse_notebook_pins(nb, job):
         raise ValueError(f'notebook for {job} is missing a commit-pinned BASE URL for {REPO}')
     pins = dict(re.findall(r"'([^']+)':\s*'([0-9a-f]{64})'", code))
     job_rel = f'jobs/{job}.json'
-    if 'run.py' not in pins or job_rel not in pins:
-        raise ValueError(f'notebook for {job} is missing SHA-256 pins for run.py or {job_rel}')
+    runner_file = 'run_property.py' if 'run_property.py' in pins else 'run.py'
+    if runner_file not in pins or job_rel not in pins:
+        raise ValueError(f'notebook for {job} is missing SHA-256 pins for {runner_file} or {job_rel}')
     if 'hashlib.sha256' not in code or f'/content/{job}.json' not in code:
         raise ValueError(f'notebook for {job} does not match expected verified runner format')
     return {
         'base': base_m.group(1),
         'rev': base_m.group(2),
-        'run_sha': pins['run.py'],
+        'runner_file': runner_file,
+        'run_sha': pins[runner_file],
         'job_sha': pins[job_rel],
         'code': code,
     }
@@ -225,9 +228,11 @@ def fetch_job(job, pins=None):
 
 
 def fetch_run_py(pins):
-    """Fetch run.py, verifying its SHA-256 against the notebook's commit pin."""
+    """Fetch run.py (or run_property.py), verifying its SHA-256 against the notebook's commit pin."""
+    runner_file = pins.get('runner_file', 'run.py')
+    stem = Path(runner_file).stem
     path, _ = _fetch_pinned_file(
-        'run.py', pins['run_sha'], pins['base'], cache_rel=f"run/run-{pins['run_sha'][:16]}.py"
+        runner_file, pins['run_sha'], pins['base'], cache_rel=f"run/{stem}-{pins['run_sha'][:16]}.py"
     )
     return path
 
@@ -483,8 +488,17 @@ def save_config(cfg):
         'name': cfg['name'],
         'floor': max(10, float(cfg['floor'])),
     }
+    track = cfg.get('track')
+    if track and track != 'all':
+        check_track(track)
+        data['track'] = track
     _config_path().write_text(json.dumps(data, indent=1) + '\n')
     return data
+
+
+def check_track(t):
+    if t not in VALID_TRACKS:
+        sys.exit(f'{t}: unknown research track; choose one of: {", ".join(VALID_TRACKS)}')
 
 
 def donated():
@@ -511,28 +525,31 @@ def _already_ran(board):
     return mine
 
 
-def needed_jobs(board=None, exclude=None):
+def needed_jobs(board=None, exclude=None, track='all'):
     """Return (open_jobs, second_run_jobs) sorted lists of valid jobs this donor has not already run."""
+    check_track(track)
     if board is None:
         board = fetch_board()
     mine = _already_ran(board) | set(exclude or ())
+    matches_track = lambda v: (track == 'all') or ((v.get('track') or 'superconductors') == track)
     open_jobs = sorted(
         j for j, v in board.get('jobs', {}).items()
-        if v.get('state') == 'open' and j not in mine and JOB_RE.match(j)
+        if v.get('state') == 'open' and matches_track(v) and j not in mine and JOB_RE.match(j)
     )
     second_jobs = sorted(
         j for j, v in board.get('jobs', {}).items()
-        if v.get('state') == 'needs a second run' and j not in mine and JOB_RE.match(j)
+        if v.get('state') == 'needs a second run' and matches_track(v) and j not in mine and JOB_RE.match(j)
     )
     return open_jobs, second_jobs
 
 
-def next_job(board=None, rng=None, exclude=None, max_units=None, machine=None, times=None, policy=None):
+def next_job(board=None, rng=None, exclude=None, max_units=None, machine=None, times=None, policy=None, track='all'):
     """Pick a needed job (open first, then needs a second run), randomized across top-priority jobs to avoid stampedes.
 
     When max_units and machine are provided, restricts selection to jobs whose worst-case reservation fits max_units.
+    When track != 'all', restricts selection to jobs belonging to that materials research track.
     """
-    open_jobs, second_jobs = needed_jobs(board=board, exclude=exclude)
+    open_jobs, second_jobs = needed_jobs(board=board, exclude=exclude, track=track)
     if max_units is not None and machine is not None:
         if isinstance(max_units, bool) or not math.isfinite(float(max_units)) or float(max_units) <= 0:
             return None
@@ -608,6 +625,7 @@ def auto_batch(
     board=None,
     times=None,
     rng=None,
+    track=None,
 ):
     """Run a bounded batch of distinct needed jobs under fail-closed run-count and credit-unit caps."""
     pol = _policy()
@@ -617,6 +635,8 @@ def auto_batch(
         sys.exit(str(e))
 
     c = config()
+    chosen_track = track if track is not None else c.get('track', 'all')
+    check_track(chosen_track)
     chosen_machine = machine if machine is not None else c['machine']
     raw_floor = c['floor'] if floor is None else floor
     if isinstance(raw_floor, bool) or not math.isfinite(float(raw_floor)):
@@ -674,13 +694,14 @@ def auto_batch(
             job = next_job(
                 board=live_board, rng=rng, exclude=completed,
                 max_units=max_next, machine=chosen_machine, times=t, policy=pol,
+                track=chosen_track,
             )
         else:
             inv_spent = 0.0
-            if capped_runs == 1 and board is None and rng is None:
+            if capped_runs == 1 and board is None and rng is None and chosen_track == 'all':
                 job = next_job()
             else:
-                job = next_job(board=live_board, rng=rng, exclude=completed)
+                job = next_job(board=live_board, rng=rng, exclude=completed, track=chosen_track)
 
         if job is not None and job in completed:
             print(f'batch stopped after {len(results)} run(s): refusing to repeat {job}', flush=True)
@@ -688,7 +709,7 @@ def auto_batch(
 
         if not job:
             if not local:
-                rem_open, rem_second = needed_jobs(board=live_board, exclude=completed)
+                rem_open, rem_second = needed_jobs(board=live_board, exclude=completed, track=chosen_track)
                 if rem_open or rem_second:
                     reason = (
                         f'no remaining needed job fits remaining credit cap '
@@ -699,7 +720,14 @@ def auto_batch(
                     print(f'batch stopped after {len(results)} run(s): {reason}', flush=True)
                     break
             if not results:
-                print('nothing to do: every open job already has your run')
+                if chosen_track != 'all':
+                    print(
+                        f'nothing to do: no open jobs currently need your run in track {chosen_track!r} '
+                        f'(propose a published crystal job at https://github.com/{REPO}/issues/new?template=propose-job.yml '
+                        f'or pass --track all)'
+                    )
+                else:
+                    print('nothing to do: every open job already has your run')
             else:
                 print(f'batch complete after {len(results)} run(s): no more needed jobs remain', flush=True)
             break
@@ -896,8 +924,10 @@ def estimate_runs_remaining(remaining_units, machine, times=None, policy=None):
     }
 
 
-def show_status(as_json=False, board=None, times=None):
+def show_status(as_json=False, board=None, times=None, track=None):
     c = config()
+    chosen_track = track if track is not None else c.get('track', 'all')
+    check_track(chosen_track)
     pol = _policy()
     spent = 0.0
     if (HOME / 'ledger.jsonl').exists():
@@ -917,9 +947,13 @@ def show_status(as_json=False, board=None, times=None):
     if b is not None:
         mine = _already_ran(b)
         for j, v in sorted(b.get('jobs', {}).items()):
+            j_track = v.get('track') or 'superconductors'
+            if chosen_track != 'all' and j_track != chosen_track:
+                continue
             if v.get('state') in ('open', 'needs a second run'):
                 needed.append({
                     'job': j,
+                    'track': j_track,
                     'state': v['state'],
                     'already_ran': j in mine,
                     'est_minutes': job_estimate_minutes(j, machine=c['machine'], times=t),
@@ -1053,8 +1087,11 @@ def command(cmd, rest):
         p.add_argument('--monthly-units', type=float, default=c['monthly_units'])
         p.add_argument('--name', default=c['name'])
         p.add_argument('--floor', type=float, default=c['floor'])
+        p.add_argument('--track', default=c.get('track', 'all'),
+                       help=f'default materials research track ({", ".join(VALID_TRACKS)})')
         a = p.parse_args(rest)
         check_machine(a.machine)
+        check_track(a.track)
         if a.monthly_units < 0:
             sys.exit('--monthly-units must be 0 or greater')
         if a.name:
@@ -1063,7 +1100,10 @@ def command(cmd, rest):
                 intake.board_name(a.name)
             except ValueError as e:
                 sys.exit(str(e))
-        saved = save_config({'machine': a.machine, 'monthly_units': a.monthly_units, 'name': a.name, 'floor': a.floor})
+        saved = save_config({
+            'machine': a.machine, 'monthly_units': a.monthly_units,
+            'name': a.name, 'floor': a.floor, 'track': a.track,
+        })
         print(json.dumps(saved, indent=1))
     elif cmd == 'wizard':
         p.parse_args(rest)
@@ -1083,7 +1123,10 @@ def command(cmd, rest):
                        help=f'maximum distinct needed jobs to run in this batch (1..{MAX_BATCH_RUNS}, default 1)')
         p.add_argument('--budget-units', type=float, default=None,
                        help='fail-closed Colab compute-unit cap for this invocation (still obeys floor/job/day/month guards)')
+        p.add_argument('--track', default=os.environ.get('RTLAB_TRACK') or c.get('track', 'all'),
+                       help=f'filter needed jobs by materials research track ({", ".join(VALID_TRACKS)})')
         a = p.parse_args(rest)
+        check_track(a.track)
         if not a.local:
             check_machine(a.machine)
             if not c['monthly_units']:
@@ -1101,14 +1144,17 @@ def command(cmd, rest):
             local=a.local,
             out_dir=a.out,
             monthly_budget=None if a.local else c['monthly_units'],
+            track=a.track,
         )
     elif cmd == 'timer':
         p.parse_args(rest)
         install_timer()
     elif cmd == 'status':
         p.add_argument('--json', action='store_true', help='print machine-readable JSON')
+        p.add_argument('--track', default=None,
+                       help=f'filter listed open jobs by materials research track ({", ".join(VALID_TRACKS)})')
         a = p.parse_args(rest)
-        show_status(as_json=a.json)
+        show_status(as_json=a.json, track=a.track)
     elif cmd == 'watchdog':
         p.parse_args(rest)
         lab = C.Lab(HOME, policy=_policy())

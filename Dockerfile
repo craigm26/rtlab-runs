@@ -28,7 +28,7 @@ RUN python3 -c "import run; run.install()" \
     && rm -rf /opt/rtlab-mm/root/pkgs \
     && chmod -R a+rX /opt/rtlab-mm
 
-COPY donate.py judge.py intake.py board.json times.json /app/
+COPY donate.py judge.py intake.py run_property.py board.json times.json tracks.json /app/
 COPY donate/ /app/donate/
 COPY jobs/ /app/jobs/
 COPY notebooks/ /app/notebooks/

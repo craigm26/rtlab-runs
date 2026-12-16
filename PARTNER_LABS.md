@@ -20,7 +20,7 @@ RT Lab separates calculations into three hardware tiers so each donor's compute 
 
 ### Recipe & Judge Compatibility Note for Tier 2 and Tier 3
 
-- Today's `run.py` and `judge.py` validate `rtlab.donor-job.v1` harmonic DFPT pipelines (`pw.x` → `ph.x` → `q2r.x` → `matdyn.x`) with byte-for-byte input regeneration and `a2F.dos*` spectral integration.
+- Today's `run.py` and `judge.py` validate `rtlab.donor-job.v1` harmonic DFPT pipelines (`pw.x` → `ph.x` → `q2r.x` → `matdyn.x`) with byte-for-byte input regeneration and `a2F.dos*` spectral integration, while `run_property.py` + `judge.py` validate general `recipe: "property"` published-crystal DFT benchmarks (`pw.x` SCF → `pw.x` NSCF → `dos.x` DOS, supporting spin polarization, cell stress, and band gaps across non-superconductor humanitarian tracks in `tracks.json`). Pass `--track <slug>` (or `RTLAB_TRACK`) to `infra/batch_runner.py` to scope an HPC shard sweep to a specific materials track (`superconductors`, `batteries`, `climate-catalysts`, `clean-magnets`, `clean-solar`, or `all`).
 - **Tier 2** denser `k`/`q` DFPT jobs fit `rtlab.donor-job.v1` directly once declared in `jobs/<job>.json` and pinned by SHA-256.
 - **Tier 3** workflows (**EPW**, **SSCHA**, **r²SCAN**) require a pre-declared versioned job schema (e.g., `rtlab.donor-job.v2-*`) and corresponding deterministic verifier in `judge.py` *before* execution. RT Lab follows a strict **"declared first"** rule: tolerances, inputs, and pass/fail checks are committed before any cluster runs the job.
 

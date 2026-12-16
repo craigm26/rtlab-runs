@@ -6,9 +6,33 @@ body:
   - type: markdown
     attributes:
       value: |
-        Propose a calculation for the public donor board. **Published materials only:** never include unpublished candidates or private compositions. Every job fixes its question, pass/fail rule, and confirmation tolerance before anyone runs it. No room-temperature superconductor is claimed as found.
+        Propose a calculation for the public donor board across RT Lab's humanitarian & environmental materials tracks. **Published materials only:** never include unpublished candidates or private compositions. Every job fixes its question, pass/fail rule, and confirmation tolerance before anyone runs it. No room-temperature superconductor is claimed as found.
 
         **Public-benefit mission:** Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
+  - type: dropdown
+    id: track
+    attributes:
+      label: Materials research track
+      description: "Which humanitarian or environmental materials research mission does this published crystal benchmark serve?"
+      options:
+        - superconductors (Room-Temperature Superconductors)
+        - batteries (Cobalt-Free & Solid-State Batteries)
+        - climate-catalysts (Green Hydrogen & Carbon Capture)
+        - clean-magnets (Rare-Earth-Free Wind & EV Magnets)
+        - clean-solar (Lead-Free Solar & Power Electronics)
+        - other humanitarian / environmental materials
+    validations:
+      required: true
+  - type: dropdown
+    id: recipe
+    attributes:
+      label: Quantum ESPRESSO calculation recipe
+      description: "Choose 'crystal' for phonon stability & electron-phonon coupling (run.py) or 'property' for general SCF + NSCF + DOS / magnetism / band-gap benchmarks (run_property.py)."
+      options:
+        - crystal (phonons + electron-phonon coupling via ph.x / matdyn.x)
+        - property (general DFT SCF + NSCF + DOS / stress / magnetization / band gap via pw.x / dos.x)
+    validations:
+      required: true
   - type: input
     id: material
     attributes:

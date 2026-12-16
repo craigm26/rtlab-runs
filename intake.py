@@ -64,18 +64,25 @@ def job_agree_within(job_id):
         return None
 
 
-def _limit_phrase(agree_within=None, unstable=False):
+def _limit_phrase(agree_within=None, unstable=False, is_property=False):
     if unstable:
         return f'within {judge.FREQ_WITHIN:g} cm-1 on the softest mode'
+    if is_property:
+        if isinstance(agree_within, dict):
+            parts = ', '.join(f'{k} <= {v:g}' for k, v in sorted(agree_within.items()))
+            return f'within declared property tolerances ({parts})'
+        if agree_within is not None:
+            return f'within {agree_within:g} Ry on total energy and declared property tolerances'
+        return 'within the declared property tolerances'
     if agree_within is not None:
         return f'within {agree_within:g} in every coupling row'
     return "within the job's limit"
 
 
-def board_says(state, others, mine_before, agree_within=None, unstable=False):
+def board_says(state, others, mine_before, agree_within=None, unstable=False, is_property=False):
     """What this run changed, in one sentence. others: runs already on the job from other accounts;
     mine_before: runs already on the job from this same account."""
-    limit = _limit_phrase(agree_within, unstable)
+    limit = _limit_phrase(agree_within, unstable, is_property=is_property)
     if state == 'confirmed':
         return (f'agrees {limit} with a run from a different account, so the job is now confirmed. That means two runs '
                 'of the same recipe agree, not that the recipe is right.')
@@ -397,6 +404,7 @@ def reply_text(v, filed=None, state=None, says=None, agree_within=None):
                 'Nothing was added to the board. If the run stopped early, running it again from the top usually fixes it; '
                 'if it finished and this still looks wrong, reply here and I will look at the file myself.')
     is_unstable = v['verdict'] in ('unstable', 'confirmed unstable') or (v.get('lambda') is None and 'lowest_cm1' in v)
+    is_property = v.get('recipe') == 'property' or (v.get('lambda') is None and isinstance(v.get('metrics'), dict))
     if agree_within is None:
         agree_within = job_agree_within(v.get('job'))
     if is_unstable:
@@ -404,6 +412,11 @@ def reply_text(v, filed=None, state=None, says=None, agree_within=None):
                  "so it would not hold together at this pressure and the coupling is not defined.\n"
                  f"- Confirmation rule: two different accounts agree when both find a soft mode below "
                  f"{judge.UNSTABLE_CM1:g} cm-1 within {judge.FREQ_WITHIN:g} cm-1.\n")
+    elif is_property:
+        m = v.get('metrics') or {}
+        summary = ', '.join(f'{k}={val}' for k, val in m.items())
+        found = f"- Computed properties: {summary}\n"
+        found += f"- Confirmation rule: two different accounts agree {_limit_phrase(agree_within, is_property=True)}.\n"
     else:
         found = f"- Coupling at the first four averaging widths: {', '.join(f'{x:.4f}' for x in v['lambda'][:4])}\n"
         if agree_within is not None:
@@ -412,7 +425,7 @@ def reply_text(v, filed=None, state=None, says=None, agree_within=None):
     return (f"Thank you. The judge recomputed your result and accepted it.\n\n"
             f"- Job: `{v['job']}`\n{found}"
             f"- Machine: {v['cpu']}, {round((v.get('total_seconds') or 0) / 60)} minutes\n\n"
-            f"Filed as `runs/{v['job']}/{filed}`. Your run {says or board_says(state, 0, 0, agree_within=agree_within, unstable=is_unstable)} "
+            f"Filed as `runs/{v['job']}/{filed}`. Your run {says or board_says(state, 0, 0, agree_within=agree_within, unstable=is_unstable, is_property=is_property)} "
             + (f"Job state now: **{state}**. " if state else "(Dry run: nothing filed yet.) ")
             + "Computed model output, not a measurement.")
 
@@ -457,8 +470,9 @@ def _apply_file_and_board(v, raw_bytes, filed, meta_json, me, store_tgz=True):
     else:
         updated_v = dict(v)
     is_unstable = updated_v['verdict'] in ('unstable', 'confirmed unstable') or (updated_v.get('lambda') is None and 'lowest_cm1' in updated_v)
+    is_property = updated_v.get('recipe') == 'property' or (updated_v.get('lambda') is None and isinstance(updated_v.get('metrics'), dict))
     says = board_says(state, sum(i != me for i in ids), sum(i == me for i in ids),
-                      agree_within=job_agree_within(job), unstable=is_unstable)
+                      agree_within=job_agree_within(job), unstable=is_unstable, is_property=is_property)
     return updated_v, state, says
 
 

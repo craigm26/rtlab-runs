@@ -20,28 +20,60 @@ git = lambda *a: subprocess.run(['git', *a], cwd=HERE, check=True, capture_outpu
 
 
 PLOT_CODE = """import re, numpy as np, matplotlib.pyplot as plt
+from pathlib import Path
 w = '/content/donor/work/'
-soft = []
-for blk in open(w + 'elph.out').read().split('Diagonalizing the dynamical matrix')[1:]:
-    f = sorted(float(x) for x in re.findall(r'freq \\(\\s*\\d+\\) =\\s*[-\\d.]+ \\[THz\\] =\\s*([-\\d.]+) \\[cm-1\\]', blk))
-    soft += f[3:] if re.search(r'q = \\(\\s*0\\.0+\\s+0\\.0+\\s+0\\.0+\\s*\\)', blk) else f
-if soft and min(soft) < -20:
-    print(f'Softest vibration: {min(soft):.0f} cm-1. Negative means this crystal, as built, would not hold together:')
-    print('it wants to distort. That is a real answer to the question, not a failed run. The coupling is not')
-    print('defined for an unstable crystal, so there is no plot. Go on to the download step and send the file.')
-else:
-    lam = []
-    for x in re.findall(r'lambda\\s+(\\S+)\\s+dos', open(w + 'lambda').read()):
-        try: lam.append(float(x))
-        except ValueError: lam.append(float('nan'))
-    d = np.array([[float(v) for v in l.split()[:2]] for l in open(w + 'a2F.dos4') if re.match(r'\\s*-?\\d', l)])
-    mev, a2f = d[:, 0] * 13605.693, d[:, 1].clip(0)
-    fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.8))
-    a.fill_between(mev, a2f, color='#c8452c', lw=0); a.set(xlabel='vibration energy (meV)', ylabel='pull on the electrons', title='Which vibrations do the work'); a.set_ylim(0)
-    b.plot(np.arange(1, len(lam) + 1) * .005, lam, 'o-', color='#1d1d1b'); b.set(xlabel='averaging width (Ry)', ylabel='total coupling', title='A settled answer would be a flat line'); b.set_ylim(0)
-    for x in (a, b): x.spines[['top', 'right']].set_visible(False)
+if Path(w + 'dos.dat').is_file() and not Path(w + 'elph.out').is_file():
+    scf = Path(w + 'scf.out').read_text(errors='replace')
+    nscf = Path(w + 'nscf.out').read_text(errors='replace')
+    e_m = re.findall(r'!\\s+total energy\\s*=\\s*([-\\d.]+)\\s*Ry', scf)
+    p_m = re.findall(r'total\\s+stress\\s*\\([^)]*\\)(?:\\s*\\([^)]*\\))?\\s*P=\\s*([-\\d.]+)', scf)
+    tm_m = re.findall(r'total magnetization\\s*=\\s*([-\\d.]+)\\s*Bohr mag/cell', scf)
+    am_m = re.findall(r'absolute magnetization\\s*=\\s*([-\\d.]+)\\s*Bohr mag/cell', scf)
+    hl_m = re.findall(r'highest occupied,\\s*lowest unoccupied level \\(ev\\):\\s*([-\\d.]+)\\s+([-\\d.]+)', nscf) or re.findall(r'highest occupied,\\s*lowest unoccupied level \\(ev\\):\\s*([-\\d.]+)\\s+([-\\d.]+)', scf)
+    ef_m = re.findall(r'the Fermi energy is\\s+([-\\d.]+)\\s*ev', nscf, re.I) or re.findall(r'the Fermi energy is\\s+([-\\d.]+)\\s*ev', scf, re.I)
+    if e_m: print(f'Total energy: {float(e_m[-1]):.6f} Ry')
+    if p_m: print(f'Hydrostatic pressure: {float(p_m[-1]):.2f} kbar')
+    if tm_m and am_m: print(f'Magnetization: total {float(tm_m[-1]):.4f}, absolute {float(am_m[-1]):.4f} Bohr mag/cell')
+    if hl_m:
+        homo, lumo = float(hl_m[-1][0]), float(hl_m[-1][1])
+        print(f'Kohn-Sham band gap: {max(0.0, lumo - homo):.4f} eV (HOMO {homo:.3f}, LUMO {lumo:.3f} eV)')
+    rows = [[float(v) for v in l.split()] for l in open(w + 'dos.dat') if re.match(r'\\s*-?\\d', l)]
+    d = np.array(rows)
+    e = d[:, 0]
+    dos_tot = (d[:, 1] + d[:, 2]) if d.shape[1] >= 4 else d[:, 1]
+    fig, ax = plt.subplots(figsize=(8.5, 3.8))
+    ax.fill_between(e, dos_tot, color='#2231b4', alpha=0.22)
+    ax.plot(e, dos_tot, color='#17210f', lw=1.4)
+    if ef_m:
+        ef = float(ef_m[-1])
+        ax.axvline(ef, color='#c8452c', ls='--', lw=1.2, label=f'E_F = {ef:.2f} eV')
+        ax.legend(frameon=False)
+    ax.set(xlabel='Energy (eV)', ylabel='Electronic DOS (states / eV / cell)', title='Electronic density of states (property benchmark)')
+    ax.set_ylim(0)
+    ax.spines[['top', 'right']].set_visible(False)
     plt.tight_layout(); plt.show()
-    if soft: print(f'Softest vibration: {min(soft):.0f} cm-1 (negative means the crystal is unstable there)')
+else:
+    soft = []
+    for blk in open(w + 'elph.out').read().split('Diagonalizing the dynamical matrix')[1:]:
+        f = sorted(float(x) for x in re.findall(r'freq \\(\\s*\\d+\\) =\\s*[-\\d.]+ \\[THz\\] =\\s*([-\\d.]+) \\[cm-1\\]', blk))
+        soft += f[3:] if re.search(r'q = \\(\\s*0\\.0+\\s+0\\.0+\\s+0\\.0+\\s*\\)', blk) else f
+    if soft and min(soft) < -20:
+        print(f'Softest vibration: {min(soft):.0f} cm-1. Negative means this crystal, as built, would not hold together:')
+        print('it wants to distort. That is a real answer to the question, not a failed run. The coupling is not')
+        print('defined for an unstable crystal, so there is no plot. Go on to the download step and send the file.')
+    else:
+        lam = []
+        for x in re.findall(r'lambda\\s+(\\S+)\\s+dos', open(w + 'lambda').read()):
+            try: lam.append(float(x))
+            except ValueError: lam.append(float('nan'))
+        d = np.array([[float(v) for v in l.split()[:2]] for l in open(w + 'a2F.dos4') if re.match(r'\\s*-?\\d', l)])
+        mev, a2f = d[:, 0] * 13605.693, d[:, 1].clip(0)
+        fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.8))
+        a.fill_between(mev, a2f, color='#c8452c', lw=0); a.set(xlabel='vibration energy (meV)', ylabel='pull on the electrons', title='Which vibrations do the work'); a.set_ylim(0)
+        b.plot(np.arange(1, len(lam) + 1) * .005, lam, 'o-', color='#1d1d1b'); b.set(xlabel='averaging width (Ry)', ylabel='total coupling', title='A settled answer would be a flat line'); b.set_ylim(0)
+        for x in (a, b): x.spines[['top', 'right']].set_visible(False)
+        plt.tight_layout(); plt.show()
+        if soft: print(f'Softest vibration: {min(soft):.0f} cm-1 (negative means the crystal is unstable there)')
 """
 
 UNASSIGN_BODY = """import os, time, urllib.request
@@ -86,13 +118,15 @@ def about(j):
 
 def build_job_notebook(jf, times_jobs, rev):
     j, job = json.loads(Path(jf).read_text()), Path(jf).stem
+    runner_file = 'run_property.py' if j.get('recipe') == 'property' else 'run.py'
+    runner_mod = 'run_property' if j.get('recipe') == 'property' else 'run'
     why = ("The lab already has this answer, so your run tests whether the method gives the same result on another machine."
            if j['known'] else "The lab needs two people who do not know each other's answer to get the same number.")
     why += (" Step 2 also prints the softest vibration it found." if j.get('recipe') == 'crystal' else '')
     cells = [
         md(f"""# Donate a run to RT Lab
 
-**No coding or physics degree needed.** If you have **Google AI Pro**, **Google AI Ultra**, or **Colab Pro**, your plan already includes monthly Google Colab compute units that expire if unused (check yours via **Runtime → View resources**). Running this notebook uses roughly **0.03 to 0.15 of one unit** on CPU to independently double-check a real published crystal calculation — helping a transparent public search for room-temperature superconductivity. New here? Read the 2-minute plain-English guide at **[craigmerry.com/rtlab/start.html](https://craigmerry.com/rtlab/start.html)**.
+**No coding or physics degree needed.** If you have **Google AI Pro**, **Google AI Ultra**, or **Colab Pro**, your plan already includes monthly Google Colab compute units that expire if unused (check yours via **Runtime → View resources**). Running this notebook uses roughly **0.03 to 0.15 of one unit** on CPU to independently double-check a real published crystal calculation — helping a transparent public search for room-temperature superconductivity and other open materials research tracks that benefit humanity. New here? Read the 2-minute plain-English guide at **[craigmerry.com/rtlab/start.html](https://craigmerry.com/rtlab/start.html)**.
 
 **The question:** {j['question']}
 
@@ -108,13 +142,13 @@ def build_job_notebook(jf, times_jobs, rev):
         code(f"""#@title 1. Run the calculation
 import hashlib, importlib, sys, urllib.request
 BASE = 'https://raw.githubusercontent.com/{REPO}/{rev}/'
-for path, sha in {{'run.py': '{sha(HERE / 'run.py')}', 'jobs/{job}.json': '{sha(jf)}'}}.items():
+for path, sha in {{'{runner_file}': '{sha(HERE / runner_file)}', 'jobs/{job}.json': '{sha(jf)}'}}.items():
     data = urllib.request.urlopen(BASE + path).read()
     assert hashlib.sha256(data).hexdigest() == sha, path + ' has changed since this notebook was made. Please open the newest notebook.'
     open('/content/' + path.split('/')[-1], 'wb').write(data)
 sys.path.insert(0, '/content')
-import run; importlib.reload(run)
-result = run.main('/content/{job}.json', '/content/donor')
+import {runner_mod} as _runner; importlib.reload(_runner)
+result = _runner.main('/content/{job}.json', '/content/donor')
 """),
         code("#@title 2. See your result\n" + PLOT_CODE),
         code("""#@title 3. Download the result file
@@ -165,6 +199,8 @@ def build_auto_donor_notebook():
 
 **No coding or physics background needed.** If you subscribe to **Google AI Pro**, **Google AI Ultra**, or **Colab Pro**, your plan already includes monthly Google Colab compute units that expire if unused (check yours right now via **Runtime → View resources**). Pressing **Runtime → Run all** uses a tiny slice of one unit (~0.03 to 0.16 units per job, CPU-only, 8–34 minutes) to independently double-check published crystal calculations for [RT Lab](https://craigmerry.com/rtlab/).
 
+**Choose a humanitarian materials research track (Step 1):** Start with `"all active tracks"` (or `"superconductors"` for the active room-temperature superconductivity board) or filter to `"batteries"`, `"climate-catalysts"`, `"clean-magnets"`, or `"clean-solar"` as published jobs are added to those tracks. Explore all 5 tracks at **[craigmerry.com/rtlab/start.html#missions](https://craigmerry.com/rtlab/start.html#missions)**.
+
 **Single run or bulk batch in one tab:** Leave `max_runs = 1` for a single quick run, or raise `max_runs` (up to 10) together with `max_credit_units` (hard-clamped fail-closed to **<= 5.0 units** per session) and `max_minutes_budget` (15–240 min) to donate a bounded batch of distinct needed jobs automatically. The notebook re-checks remaining credit and wall-clock budgets before every next job, stops fail-closed before exceeding either cap, and auto-disconnects the VM when done.
 
 Want the 2-minute plain-English story of why room-temperature superconductivity could transform clean power grids, helium-free medical MRIs, and fusion magnets? Read **[craigmerry.com/rtlab/start.html](https://craigmerry.com/rtlab/start.html)**.
@@ -183,7 +219,8 @@ Want the 2-minute plain-English story of why room-temperature superconductivity 
 - Uses measured Colab burn rates (`cpu`: 0.08 u/hr, `cpu-highmem`: 0.26 u/hr, plus 3 min setup overhead) and hard-clamps `max_credit_units <= 5.0`, `max_runs <= 10`, and `max_minutes_budget <= 240` fail-closed.
 - Before EVERY job in the session, reads commit-pinned SHA-256 hashes from that job's committed notebook for `run.py` and `jobs/<job>.json`, downloads both from that pinned commit, and refuses to run if a single byte differs.
 - Runs Quantum ESPRESSO 7.4 on CPU in an isolated directory per job, plots each result, downloads every `.tgz` with persistent Save links, and auto-disconnects the Colab runtime."""),
-        code(f"""#@title 1. Settings, credit budget & verify first job
+        code(f"""#@title 1. Settings, research track, credit budget & verify first job
+research_track = "all active tracks" #@param ["all active tracks", "superconductors", "batteries", "climate-catalysts", "clean-magnets", "clean-solar"]
 job_mode = "auto-pick needed" #@param ["auto-pick needed", "specific job"]
 specific_job = "" #@param {{type:"string"}}
 max_runs = 1 #@param {{type:"slider", min:1, max:10, step:1}}
@@ -196,6 +233,10 @@ from pathlib import Path
 
 REPO = '{REPO}'
 RAW_MAIN = f'https://raw.githubusercontent.com/{{REPO}}/main/'
+VALID_TRACKS = ('all active tracks', 'superconductors', 'batteries', 'climate-catalysts', 'clean-magnets', 'clean-solar')
+if research_track not in VALID_TRACKS:
+    raise SystemExit(f'Unknown research_track={{research_track!r}}. Choose one of: {{", ".join(VALID_TRACKS)}}')
+_JOB_RUNNERS = {{}}
 
 # Hard fail-closed browser-session caps so an unattended tab can never drain an account.
 MAX_SESSION_RUNS = 10
@@ -281,13 +322,17 @@ def pick_next_job(completed_jobs, remaining_minutes, remaining_units, live_board
         if need_u > remaining_units + 1e-9:
             return None, f'{{j}} needs ~{{need_u:.3f}} units, over remaining {{remaining_units:.3f}} unit cap'
         return j, None
+    def matches_track(v):
+        if research_track == 'all active tracks':
+            return True
+        return (v.get('track') or 'superconductors') == research_track
     open_jobs = [
         j for j, v in b['jobs'].items()
-        if v.get('state') == 'open' and j not in completed_jobs and re.fullmatch(r'[a-z0-9-]{{3,40}}', j)
+        if v.get('state') == 'open' and matches_track(v) and j not in completed_jobs and re.fullmatch(r'[a-z0-9-]{{3,40}}', j)
     ]
     second_jobs = [
         j for j, v in b['jobs'].items()
-        if v.get('state') == 'needs a second run' and j not in completed_jobs and re.fullmatch(r'[a-z0-9-]{{3,40}}', j)
+        if v.get('state') == 'needs a second run' and matches_track(v) and j not in completed_jobs and re.fullmatch(r'[a-z0-9-]{{3,40}}', j)
     ]
     def fits(jobs):
         return sorted(
@@ -298,10 +343,16 @@ def pick_next_job(completed_jobs, remaining_minutes, remaining_units, live_board
     if not pool:
         all_needed = sorted(open_jobs + second_jobs)
         if not all_needed:
-            return None, (
-                'all needed jobs on the board are already completed in this session!'
-                if completed_jobs else 'Every job on the board is already confirmed! Thank you.'
-            )
+            if completed_jobs:
+                return None, 'all needed jobs on the board for this track are already completed in this session!'
+            if research_track != 'all active tracks':
+                return None, (
+                    f'No open or unconfirmed jobs are currently queued in the "{{research_track}}" track yet. '
+                    f'Propose the first published crystal job for {{research_track}} at '
+                    f'https://github.com/{{REPO}}/issues/new?template=propose-job.yml '
+                    f'— or switch research_track to "all active tracks" to donate a run today.'
+                )
+            return None, 'Every job on the board is already confirmed! Thank you.'
         shortest = min(all_needed, key=est_run_minutes)
         return None, (
             f'No remaining needed job fits remaining budget ({{remaining_minutes:.0f}} min, {{remaining_units:.3f}} units on {{machine}}). '
@@ -310,20 +361,22 @@ def pick_next_job(completed_jobs, remaining_minutes, remaining_units, live_board
     return random.choice(pool), None
 
 def fetch_and_verify_job(job_id):
-    # Fetch the job's committed per-job notebook and verify commit-pinned SHA-256 hashes for run.py & jobs/<job_id>.json.
+    # Fetch the job's committed per-job notebook and verify commit-pinned SHA-256 hashes for run.py/run_property.py & jobs/<job_id>.json.
     nb = json.loads(urllib.request.urlopen(f'{{RAW_MAIN}}notebooks/{{job_id}}.ipynb', timeout=30).read())
     cell1 = ''.join(next(c for c in nb['cells'] if c['cell_type'] == 'code')['source'])
     base_m = re.search(rf"BASE\\s*=\\s*'(https://raw\\.githubusercontent\\.com/{{re.escape(REPO)}}/[0-9a-f]{{{{40}}}}/)'", cell1)
     assert base_m, f'Could not find commit-pinned BASE URL in notebooks/{{job_id}}.ipynb'
     pinned_base = base_m.group(1)
     pins = dict(re.findall(r"'([^']+)':\\s*'([0-9a-f]{{64}})'", cell1))
-    assert 'run.py' in pins and f'jobs/{{job_id}}.json' in pins, f'Missing SHA-256 pins in notebooks/{{job_id}}.ipynb'
-    for path in ('run.py', f'jobs/{{job_id}}.json'):
+    runner_file = 'run_property.py' if 'run_property.py' in pins else 'run.py'
+    assert runner_file in pins and f'jobs/{{job_id}}.json' in pins, f'Missing SHA-256 pins in notebooks/{{job_id}}.ipynb'
+    for path in (runner_file, f'jobs/{{job_id}}.json'):
         data = urllib.request.urlopen(pinned_base + path, timeout=60).read()
         got = hashlib.sha256(data).hexdigest()
         assert got == pins[path], f'{{path}} SHA-256 mismatch (got {{got}}, expected {{pins[path]}})'
         Path('/content/' + path.split('/')[-1]).write_bytes(data)
         print(f'Verified {{path}} (sha256 {{got[:12]}}...)')
+    _JOB_RUNNERS[job_id] = 'run_property' if runner_file == 'run_property.py' else 'run'
     return pins
 
 JOB, _first_stop = pick_next_job(set(), max_minutes_budget, max_credit_units, board)
@@ -394,7 +447,8 @@ for run_idx in range(1, max_runs + 1):
             f'(est ~{est_run_minutes(current_job):.0f} min, ~{est_run_units(current_job):.3f} units) ==='
         )
 
-    import run; importlib.reload(run)
+    run = importlib.import_module(_JOB_RUNNERS.get(current_job, 'run'))
+    importlib.reload(run)
     job_out = DONOR_ROOT / current_job
     shutil.rmtree(job_out / 'work', ignore_errors=True)
     job_out.mkdir(parents=True, exist_ok=True)
@@ -435,6 +489,36 @@ else:
         _job = _r['job']
         w = str(_r['work_dir']).rstrip('/') + '/'
         print(f'\\n--- {_job} ---')
+        if Path(w + 'dos.dat').is_file() and not Path(w + 'elph.out').is_file():
+            scf = Path(w + 'scf.out').read_text(errors='replace')
+            nscf = Path(w + 'nscf.out').read_text(errors='replace')
+            e_m = re.findall(r'!\\s+total energy\\s*=\\s*([-\\d.]+)\\s*Ry', scf)
+            p_m = re.findall(r'total\\s+stress\\s*\\([^)]*\\)(?:\\s*\\([^)]*\\))?\\s*P=\\s*([-\\d.]+)', scf)
+            tm_m = re.findall(r'total magnetization\\s*=\\s*([-\\d.]+)\\s*Bohr mag/cell', scf)
+            am_m = re.findall(r'absolute magnetization\\s*=\\s*([-\\d.]+)\\s*Bohr mag/cell', scf)
+            hl_m = re.findall(r'highest occupied,\\s*lowest unoccupied level \\(ev\\):\\s*([-\\d.]+)\\s+([-\\d.]+)', nscf) or re.findall(r'highest occupied,\\s*lowest unoccupied level \\(ev\\):\\s*([-\\d.]+)\\s+([-\\d.]+)', scf)
+            ef_m = re.findall(r'the Fermi energy is\\s+([-\\d.]+)\\s*ev', nscf, re.I) or re.findall(r'the Fermi energy is\\s+([-\\d.]+)\\s*ev', scf, re.I)
+            if e_m: print(f'Total energy: {float(e_m[-1]):.6f} Ry')
+            if p_m: print(f'Hydrostatic pressure: {float(p_m[-1]):.2f} kbar')
+            if tm_m and am_m: print(f'Magnetization: total {float(tm_m[-1]):.4f}, absolute {float(am_m[-1]):.4f} Bohr mag/cell')
+            if hl_m:
+                homo, lumo = float(hl_m[-1][0]), float(hl_m[-1][1])
+                print(f'Kohn-Sham band gap: {max(0.0, lumo - homo):.4f} eV')
+            d = np.array([[float(v) for v in l.split()] for l in open(w + 'dos.dat') if re.match(r'\\s*-?\\d', l)])
+            e = d[:, 0]
+            dos_tot = (d[:, 1] + d[:, 2]) if d.shape[1] >= 4 else d[:, 1]
+            fig, ax = plt.subplots(figsize=(8.5, 3.8))
+            ax.fill_between(e, dos_tot, color='#2231b4', alpha=0.22)
+            ax.plot(e, dos_tot, color='#17210f', lw=1.4)
+            if ef_m:
+                ef = float(ef_m[-1])
+                ax.axvline(ef, color='#c8452c', ls='--', lw=1.2, label=f'E_F = {ef:.2f} eV')
+                ax.legend(frameon=False)
+            ax.set(xlabel='Energy (eV)', ylabel='Electronic DOS (states / eV / cell)', title=f'{_job}: Electronic density of states')
+            ax.set_ylim(0)
+            ax.spines[['top', 'right']].set_visible(False)
+            plt.tight_layout(); plt.show()
+            continue
         soft = []
         for blk in open(w + 'elph.out').read().split('Diagonalizing the dynamical matrix')[1:]:
             f = sorted(float(x) for x in re.findall(r'freq \\(\\s*\\d+\\) =\\s*[-\\d.]+ \\[THz\\] =\\s*([-\\d.]+) \\[cm-1\\]', blk))
@@ -564,10 +648,12 @@ def main(argv=None):
     if not a.auto_only:
         times_jobs = json.loads((HERE / 'times.json').read_text())['jobs']
         for jf in sorted((HERE / 'jobs').glob('*.json')):
+            j_meta = json.loads(jf.read_text())
+            runner_file = 'run_property.py' if j_meta.get('recipe') == 'property' else 'run.py'
             rel_jf = str(jf.relative_to(HERE))
-            if git('status', '--porcelain', '--', 'run.py', rel_jf):
-                raise SystemExit(f'commit run.py and {rel_jf} before making notebooks')
-            rev = git('log', '-1', '--format=%H', '--', 'run.py', rel_jf)
+            if git('status', '--porcelain', '--', runner_file, rel_jf):
+                raise SystemExit(f'commit {runner_file} and {rel_jf} before making notebooks')
+            rev = git('log', '-1', '--format=%H', '--', runner_file, rel_jf)
             if git('branch', '-r', '--contains', rev) == '':
                 raise SystemExit(f'push {rev[:7]} before making notebooks: they fetch from that commit')
             nb = build_job_notebook(jf, times_jobs, rev)

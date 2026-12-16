@@ -54,6 +54,7 @@ RAW_MAIN = f'https://raw.githubusercontent.com/{REPO}/main/'
 USER_AGENT = 'rtlab-batch-runner/1.0 (+https://github.com/craigm26/rtlab-runs)'
 
 DEFAULT_STATES = ('open', 'needs a second run')
+VALID_TRACKS = ('all', 'superconductors', 'batteries', 'climate-catalysts', 'clean-magnets', 'clean-solar')
 STATE_PRIORITY = {
     'open': 0,
     'needs a second run': 1,
@@ -245,8 +246,17 @@ def estimate_minutes(job_id: str, times_data: dict[str, Any] | None) -> float | 
     return None
 
 
+def validate_track(raw: str | None) -> str:
+    t = (raw or 'all').strip().lower()
+    if not t:
+        return 'all'
+    if t not in VALID_TRACKS:
+        raise ConfigError(f'unknown research track {raw!r}: choose one of {", ".join(VALID_TRACKS)}')
+    return t
+
+
 def extract_notebook_pins(notebook_path: Path, job_id: str) -> dict[str, str]:
-    """Read run.py and jobs/<job>.json SHA-256 pins from a committed per-job notebook."""
+    """Read run.py (or run_property.py) and jobs/<job>.json SHA-256 pins from a committed per-job notebook."""
     nb = json.loads(notebook_path.read_text(encoding='utf-8'))
     cells = nb.get('cells') if isinstance(nb, dict) else None
     if not isinstance(cells, list):
@@ -258,9 +268,10 @@ def extract_notebook_pins(notebook_path: Path, job_id: str) -> dict[str, str]:
     code = ''.join(src) if isinstance(src, list) else str(src)
     pins = dict(NOTEBOOK_PIN_RE.findall(code))
     job_rel = f'jobs/{job_id}.json'
-    if 'run.py' not in pins or job_rel not in pins:
-        raise PinVerificationError(f'notebook {notebook_path.name} is missing SHA-256 pins for run.py or {job_rel}')
-    return {'run.py': pins['run.py'], job_rel: pins[job_rel]}
+    runner_file = 'run_property.py' if 'run_property.py' in pins else 'run.py'
+    if runner_file not in pins or job_rel not in pins:
+        raise PinVerificationError(f'notebook {notebook_path.name} is missing SHA-256 pins for {runner_file} or {job_rel}')
+    return {runner_file: pins[runner_file], job_rel: pins[job_rel]}
 
 
 def load_explicit_pins(pins_path: Path | None, manifest_data: dict[str, Any] | None) -> dict[str, str]:
@@ -304,8 +315,10 @@ def select_eligible_jobs(
     manifest_data: dict[str, Any] | None = None,
     times_data: dict[str, Any] | None = None,
     skip_donors: list[str] | None = None,
+    track: str = 'all',
 ) -> list[dict[str, Any]]:
     """Return a deterministically ordered list of eligible jobs before sharding."""
+    chosen_track = validate_track(track)
     board_jobs = board_data.get('jobs')
     if not isinstance(board_jobs, dict):
         raise ConfigError('board.json is missing a "jobs" mapping')
@@ -331,13 +344,18 @@ def select_eligible_jobs(
             raise ConfigError(f'job file not found: {job_file}')
         b_entry = board_jobs.get(job_id) or {}
         state = str(b_entry.get('state', 'open'))
-        # When explicit --jobs or --manifest is NOT given, filter strictly by allowed_states.
+        job_track = str(b_entry.get('track') or 'superconductors')
+        # When explicit --jobs or --manifest is NOT given, filter strictly by allowed_states and track.
         if not explicit_jobs and not manifest_data:
             if state not in allowed_states:
                 continue
+            if chosen_track != 'all' and job_track != chosen_track:
+                continue
         elif allowed_states and explicit_jobs is None and manifest_data is not None:
-            # Manifest may freeze a pre-filtered list; still honor explicit state filtering only when state is present
+            # Manifest may freeze a pre-filtered list; still honor explicit state/track filtering when present
             if b_entry and state not in allowed_states:
+                continue
+            if chosen_track != 'all' and job_track != chosen_track:
                 continue
 
         # Self-confirmation avoidance: if this institution/donor already has an accepted run on this job, skip it.
@@ -357,6 +375,7 @@ def select_eligible_jobs(
         eligible.append({
             'id': job_id,
             'state': state,
+            'track': job_track,
             'material': b_entry.get('material'),
             'est_minutes': est,
             'job_file': job_file,
@@ -400,13 +419,18 @@ def verify_job_and_pins(
     explicit_run_sha: str | None = None,
     allow_unpinned: bool = False,
 ) -> dict[str, Any]:
-    """Verify run.py and jobs/<job>.json bytes against SHA-256 pins and recipe invariants."""
-    run_py = repo_root / 'run.py'
+    """Verify runner (run.py or run_property.py) and jobs/<job>.json bytes against SHA-256 pins and recipe invariants."""
     job_file = repo_root / 'jobs' / f'{job_id}.json'
-    if not run_py.is_file():
-        raise PinVerificationError(f'missing run.py at {run_py}')
     if not job_file.is_file():
         raise PinVerificationError(f'missing job file at {job_file}')
+
+    job_data = json.loads(job_file.read_text(encoding='utf-8'))
+    if not isinstance(job_data, dict):
+        raise PinVerificationError(f'jobs/{job_id}.json is not a JSON object')
+    runner_file = 'run_property.py' if job_data.get('recipe') == 'property' else 'run.py'
+    run_py = repo_root / runner_file
+    if not run_py.is_file():
+        raise PinVerificationError(f'missing {runner_file} at {run_py}')
 
     actual_run_sha = sha256_file(run_py)
     actual_job_sha = sha256_file(job_file)
@@ -417,31 +441,30 @@ def verify_job_and_pins(
     pin_source = 'unpinned'
 
     if explicit_pins:
-        expected_run_sha = explicit_pins.get('run.py')
+        expected_run_sha = explicit_pins.get(runner_file)
         expected_job_sha = explicit_pins.get(job_rel)
         pin_source = 'explicit-pins'
         if not expected_run_sha or not expected_job_sha:
-            # Fall back to notebook only for the missing half if present, else fail closed
             nb_path = repo_root / 'notebooks' / f'{job_id}.ipynb'
             if nb_path.is_file():
                 nb_pins = extract_notebook_pins(nb_path, job_id)
-                expected_run_sha = expected_run_sha or nb_pins['run.py']
-                expected_job_sha = expected_job_sha or nb_pins[job_rel]
+                expected_run_sha = expected_run_sha or nb_pins.get(runner_file)
+                expected_job_sha = expected_job_sha or nb_pins.get(job_rel)
                 pin_source = f'explicit-pins+notebooks/{job_id}.ipynb'
     else:
         nb_path = repo_root / 'notebooks' / f'{job_id}.ipynb'
         if nb_path.is_file():
             nb_pins = extract_notebook_pins(nb_path, job_id)
-            expected_run_sha = nb_pins['run.py']
-            expected_job_sha = nb_pins[job_rel]
+            expected_run_sha = nb_pins.get(runner_file)
+            expected_job_sha = nb_pins.get(job_rel)
             pin_source = f'notebooks/{job_id}.ipynb'
 
-    if explicit_run_sha:
+    if explicit_run_sha and runner_file == 'run.py':
         if not SHA256_RE.fullmatch(explicit_run_sha):
             raise PinVerificationError(f'invalid --run-sha256: {explicit_run_sha!r}')
         if expected_run_sha and expected_run_sha != explicit_run_sha:
             raise PinVerificationError(
-                f'--run-sha256 ({explicit_run_sha}) conflicts with pinned run.py ({expected_run_sha})'
+                f'--run-sha256 ({explicit_run_sha}) conflicts with pinned {runner_file} ({expected_run_sha})'
             )
         expected_run_sha = explicit_run_sha
 
@@ -454,16 +477,13 @@ def verify_job_and_pins(
     else:
         if actual_run_sha != expected_run_sha:
             raise PinVerificationError(
-                f'run.py SHA-256 mismatch for {job_id}: expected {expected_run_sha}, got {actual_run_sha}'
+                f'{runner_file} SHA-256 mismatch for {job_id}: expected {expected_run_sha}, got {actual_run_sha}'
             )
         if actual_job_sha != expected_job_sha:
             raise PinVerificationError(
                 f'{job_rel} SHA-256 mismatch: expected {expected_job_sha}, got {actual_job_sha}'
             )
 
-    job_data = json.loads(job_file.read_text(encoding='utf-8'))
-    if not isinstance(job_data, dict):
-        raise PinVerificationError(f'{job_rel} is not a JSON object')
     if job_data.get('id') != job_id:
         raise PinVerificationError(f'{job_rel} declares id={job_data.get("id")!r}, expected {job_id!r}')
     if job_data.get('published') is not True:
@@ -478,7 +498,9 @@ def verify_job_and_pins(
     return {
         'job': job_id,
         'material': job_data.get('material'),
+        'track': job_data.get('track', 'superconductors'),
         'recipe': job_data.get('recipe', 'mgb2'),
+        'runner_file': runner_file,
         'published': True,
         'run_sha256': actual_run_sha,
         'expected_run_sha256': expected_run_sha,
@@ -540,14 +562,15 @@ def execute_verified_job(
     stage_dir = Path(tempfile.mkdtemp(prefix=f'rtlab-{job_id}-', dir=scratch_root))
     try:
         # Snapshot and re-hash verified bytes inside private scratch dir to eliminate TOCTOU on shared NFS.
-        run_bytes = (repo_root / 'run.py').read_bytes()
+        runner_file = pin_info.get('runner_file', 'run.py')
+        run_bytes = (repo_root / runner_file).read_bytes()
         job_bytes = (repo_root / 'jobs' / f'{job_id}.json').read_bytes()
         if sha256_bytes(run_bytes) != pin_info['run_sha256']:
-            raise PinVerificationError('run.py changed between verification and execution')
+            raise PinVerificationError(f'{runner_file} changed between verification and execution')
         if sha256_bytes(job_bytes) != pin_info['job_sha256']:
             raise PinVerificationError(f'jobs/{job_id}.json changed between verification and execution')
 
-        staged_run = stage_dir / 'run.py'
+        staged_run = stage_dir / runner_file
         staged_job = stage_dir / f'{job_id}.json'
         run_out = stage_dir / 'out'
         staged_run.write_bytes(run_bytes)
@@ -651,10 +674,13 @@ def write_frozen_plan(
             explicit_run_sha=explicit_run_sha,
             allow_unpinned=allow_unpinned,
         )
+        pins_map[info['runner_file']] = info['run_sha256']
         pins_map[f'jobs/{item["id"]}.json'] = info['job_sha256']
         jobs_out.append({
             'id': item['id'],
             'material': info['material'],
+            'track': info['track'],
+            'recipe': info['recipe'],
             'state': item['state'],
             'est_minutes': item['est_minutes'],
             'sha256': info['job_sha256'],
@@ -696,6 +722,8 @@ def build_parser() -> argparse.ArgumentParser:
                    help='Comma-separated list of job IDs to run (overrides board state discovery)')
     p.add_argument('--states', default=','.join(DEFAULT_STATES),
                    help='Comma-separated board.json states to select (default: "open,needs a second run")')
+    p.add_argument('--track', default=os.environ.get('RTLAB_TRACK') or 'all',
+                   help=f'Materials research track filter ({", ".join(VALID_TRACKS)}; default: all or $RTLAB_TRACK)')
     p.add_argument('--shard-index', type=int, default=None,
                    help='0-based shard index (auto-read from SLURM_ARRAY_TASK_ID / JOB_COMPLETION_INDEX if omitted)')
     p.add_argument('--shard-total', type=int, default=None,
@@ -765,6 +793,7 @@ def main(argv: list[str] | None = None) -> int:
         explicit_pins = load_explicit_pins(args.pins, manifest_data)
         explicit_jobs = [j.strip() for j in args.jobs.split(',') if j.strip()] if args.jobs else None
         allowed_states = {s.strip() for s in args.states.split(',') if s.strip()}
+        chosen_track = validate_track(args.track)
 
         skip_donors = list(args.skip_donor or []) or None
 
@@ -803,6 +832,7 @@ def main(argv: list[str] | None = None) -> int:
                 manifest_data=manifest_data,
                 times_data=times_data,
                 skip_donors=skip_donors,
+                track=chosen_track,
             )
 
             if args.write_plan:
@@ -867,6 +897,7 @@ def main(argv: list[str] | None = None) -> int:
             rec: dict[str, Any] = {
                 'job': item['id'],
                 'material': pin_info['material'],
+                'track': pin_info['track'],
                 'recipe': pin_info['recipe'],
                 'board_state': item['state'],
                 'published': pin_info['published'],
@@ -917,6 +948,7 @@ def main(argv: list[str] | None = None) -> int:
             'dry_run': bool(args.dry_run),
             'donor': donor or 'anonymous',
             'donor_org': donor_org or None,
+            'track': chosen_track,
             'license': 'CC-BY-4.0',
             'host': {
                 'platform': platform.platform(),

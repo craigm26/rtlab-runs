@@ -34,7 +34,7 @@ Repository = "https://github.com/craigm26/rtlab-runs"
 Issues = "https://github.com/craigm26/rtlab-runs/issues"
 
 [tool.setuptools]
-py-modules = ["donate", "judge", "run", "intake"]
+py-modules = ["donate", "judge", "run", "run_property", "intake"]
 packages = ["donate"]
 include-package-data = false
 

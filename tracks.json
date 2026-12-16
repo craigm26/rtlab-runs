@@ -1,0 +1,101 @@
+{
+ "schema": "rtlab.tracks.v1",
+ "note": "Open materials research tracks that benefit humanity, powered by pre-registered, SHA-256-pinned Quantum ESPRESSO calculations on published crystals only. No breakthrough material is claimed as found, and this project has made zero experimental measurements. Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through humanitarian and physical-world (environmental) funds. Donors are not paid and the lab takes no payments.",
+ "default_track": "superconductors",
+ "tracks": [
+  {
+   "id": "superconductors",
+   "name": "Room-Temperature Superconductors",
+   "short_name": "Superconductors",
+   "status": "active",
+   "tagline": "Lossless clean power grids, helium-free hospital MRIs, and compact fusion magnets.",
+   "why_humanity": "Every confirmed ambient-pressure superconductor stops working far below room temperature, locking MRI magnets and power demos inside expensive liquid-helium or liquid-nitrogen cryostats. Testing published electron-phonon and hydride claims honestly in public helps separate real paths from hype.",
+   "what_qe_computes": "Electron-phonon coupling spectra (alpha2F), phonon stability (soft modes in cm-1), and isotropic Eliashberg transition temperatures on published crystals.",
+   "honest_caveat": "No room-temperature superconductor is claimed as found. Strong literature counter-evidence (Gao et al. 2025, over 20,000 metals) shows conventional ambient-pressure room-temperature superconductivity is extremely unlikely, and real wires still face critical-current and fabrication hurdles.",
+   "recipes": [
+    "mgb2",
+    "crystal"
+   ],
+   "key_observables": [
+    "lambda",
+    "lowest_cm1"
+   ]
+  },
+  {
+   "id": "batteries",
+   "name": "Cobalt-Free & Solid-State Batteries",
+   "short_name": "Batteries",
+   "status": "accepting-proposals",
+   "tagline": "Safer, earth-abundant sodium-ion and iron-based grid storage without cobalt mining bottlenecks.",
+   "why_humanity": "Affordable, fire-resistant energy storage is essential to pair solar and wind power with round-the-clock electricity grids and electric transport without relying on scarce or ethically fraught cobalt supply chains.",
+   "what_qe_computes": "Total energies, hydrostatic stress, spin-polarized electronic structure, and density of states (property recipe) on published sodium-ion cathodes, iron-phosphate frameworks, and solid electrolytes.",
+   "honest_caveat": "Zero-kelvin DFT energies and bulk electronic structure are baseline screening benchmarks; practical batteries depend heavily on electrolyte interfaces, dendrite growth, and synthesis.",
+   "recipes": [
+    "property",
+    "crystal"
+   ],
+   "key_observables": [
+    "total_energy_ry",
+    "pressure_kbar",
+    "tot_mag_bohr",
+    "band_gap_ev"
+   ]
+  },
+  {
+   "id": "climate-catalysts",
+   "name": "Green Hydrogen & Carbon Capture",
+   "short_name": "Climate Catalysts",
+   "status": "accepting-proposals",
+   "tagline": "Platinum-free water-splitting electrocatalysts and durable sorbents for clean fuels and emissions capture.",
+   "why_humanity": "Industrial green hydrogen and electrochemical fuel synthesis currently lean on scarce platinum-group metals like iridium and platinum. Earth-abundant oxide, nitride, and carbide catalysts could cut clean-fuel costs dramatically.",
+   "what_qe_computes": "Spin-polarized total energies, density of states at the Fermi level, d-band electronic structure, and stress on published earth-abundant catalyst and sorbent crystal benchmarks (property recipe).",
+   "honest_caveat": "Bulk crystal electronic descriptors are early screening proxies; true catalytic activity requires explicit solvated surface overpotentials and long-term corrosion stability.",
+   "recipes": [
+    "property"
+   ],
+   "key_observables": [
+    "total_energy_ry",
+    "dos_at_ef",
+    "tot_mag_bohr",
+    "pressure_kbar"
+   ]
+  },
+  {
+   "id": "clean-magnets",
+   "name": "Rare-Earth-Free Wind & EV Magnets",
+   "short_name": "Clean Magnets",
+   "status": "accepting-proposals",
+   "tagline": "Iron-nitride and manganese-based permanent magnets for wind turbines and electric motors.",
+   "why_humanity": "Direct-drive wind generators and high-efficiency electric motors rely heavily on rare-earth elements whose mining and refining carry severe environmental and supply-chain risks. Abundant iron- and manganese-based magnetic phases offer a cleaner path.",
+   "what_qe_computes": "Spin-polarized total and absolute magnetic moments (Bohr magnetons per cell), total energy differences between magnetic orderings, and stress on published magnetic crystal phases (property recipe).",
+   "honest_caveat": "Collinear magnetization is an initial screening metric; commercial permanent magnets also require strong magnetocrystalline anisotropy (spin-orbit coupling), high Curie temperature, and coercivity.",
+   "recipes": [
+    "property"
+   ],
+   "key_observables": [
+    "tot_mag_bohr",
+    "abs_mag_bohr",
+    "total_energy_ry",
+    "pressure_kbar"
+   ]
+  },
+  {
+   "id": "clean-solar",
+   "name": "Lead-Free Solar & Power Electronics",
+   "short_name": "Clean Solar",
+   "status": "accepting-proposals",
+   "tagline": "Non-toxic tandem photovoltaics and wide-bandgap semiconductors for efficient power conversion.",
+   "why_humanity": "Replacing toxic lead in high-efficiency perovskite solar absorbers and improving wide-bandgap power semiconductors can lower clean-electricity costs and cut power-conversion losses across grids and chargers.",
+   "what_qe_computes": "Kohn-Sham band gaps (eV), electronic density of states, total energies, and cell stress on published lead-free chalcogenide, double-perovskite, and wide-bandgap crystal benchmarks (property recipe).",
+   "honest_caveat": "Standard semilocal DFT (PBE/LDA) systematically underestimates semiconductor band gaps; donated runs verify reproducible DFT baselines rather than final device efficiency.",
+   "recipes": [
+    "property"
+   ],
+   "key_observables": [
+    "band_gap_ev",
+    "total_energy_ry",
+    "pressure_kbar"
+   ]
+  }
+ ]
+}

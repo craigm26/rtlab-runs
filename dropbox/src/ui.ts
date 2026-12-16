@@ -129,6 +129,12 @@ h1{font-size:clamp(1.9rem,5vw,2.6rem);line-height:1.1;margin:28px 0 8px;letter-s
 .job .jid{font-family:var(--mono);font-size:.85rem;color:var(--ink-2)}
 .job .q{display:block}
 .pill{display:inline-block;font-size:.78rem;padding:1px 8px;border-radius:999px;background:var(--film-light);border:1px solid var(--film-edge);margin-left:6px}
+.pill-track{background:var(--cobalt-soft);color:var(--cobalt);border-color:rgba(34,49,180,.28);font-weight:600}
+.track-bar{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 8px}
+.track-chip{appearance:none;border:1.5px solid var(--film-edge);background:var(--film-pale);color:var(--ink);border-radius:999px;padding:4px 11px;font-size:.82rem;font-weight:600;cursor:pointer}
+.track-chip:hover{border-color:var(--cobalt);color:var(--cobalt)}
+.track-chip.active{background:var(--ink);color:var(--film-pale);border-color:var(--ink)}
+.track-empty{padding:12px 14px;border-radius:10px;background:var(--film-pale);border:1px dashed var(--film-deep);font-size:.9rem;color:var(--ink-2)}
 .detected{padding:12px 14px;border-radius:10px;background:var(--ok-soft);border:1px solid rgba(31,95,42,.3);margin-top:12px}
 .field{margin:0 0 14px}
 .field label{display:block;font-weight:700;margin-bottom:4px}
@@ -186,7 +192,7 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
   <header class="masthead">
     <div class="brand"><b>RT Lab</b> <span>· Send a run</span></div>
     <nav class="nav" aria-label="Links">
-      <a href="https://craigmerry.com/rtlab/start.html">Why it matters</a>
+      <a href="https://craigmerry.com/rtlab/start.html#missions">Research tracks</a>
       <a href="https://craigmerry.com/rtlab/">Notebook</a>
       <a href="https://github.com/${safeRepo}/blob/main/board.json">Board</a>
       <a href="https://github.com/${safeRepo}">Code</a>
@@ -254,7 +260,7 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
             <li><strong>Check you have Colab compute units.</strong> Open <a href="https://colab.research.google.com/" target="_blank" rel="noopener">Colab</a> and choose <em>Runtime &rarr; View resources</em> to see your balance. Even 0.2 units is plenty.</li>
             <li><strong>Open the 1-click Auto-Donor notebook</strong> (or run <span id="guide-job">a job that needs a run</span> directly):
               <div class="row" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/auto-donor.ipynb">Launch 1-Click Auto-Donor</a><a id="guide-open" class="btn btn-ghost" target="_blank" rel="noopener" href="https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/mgb2-grid-24.ipynb">Open selected job in Colab</a></div>
-              <details id="guide-all-wrap" hidden><summary>Or pick another job</summary><div id="guide-jobs" class="jobs"></div></details></li>
+              <details id="guide-all-wrap" hidden><summary>Or pick another job / research track</summary><div id="guide-tracks" class="track-bar" role="group" aria-label="Filter jobs by materials research track"></div><div id="guide-jobs" class="jobs"></div><p class="muted" style="margin-top:8px">Want to donate compute toward batteries, climate catalysts, rare-earth-free magnets, or clean solar? <a href="https://craigmerry.com/rtlab/start.html#missions" target="_blank" rel="noopener">Explore all 5 humanitarian materials tracks</a>.</p></details></li>
             <li><strong>Press Runtime &rarr; Run all.</strong> Colab warns that the notebook is not from Google. It comes from the public <a href="https://github.com/${safeRepo}">rtlab-runs</a> repository and verifies SHA-256 hashes, so choose <em>Run anyway</em>.</li>
             <li><strong>Wait for the download.</strong> Keep the tab open. The notebook plots your result, saves your <code>.tgz</code> file(s) to your Downloads folder, and disconnects the VM automatically so no extra units are burned.</li>
             <li><strong>Come back here</strong> and drop one or all <code>.tgz</code> files above.</li>
@@ -373,6 +379,8 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
     nextId: 1,
     addMode: false,
     jobs: {},
+    tracks: [],
+    activeTrack: 'all',
     preset: '',
     sending: false,
     pollTimer: null,
@@ -502,6 +510,21 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
     return a;
   }
 
+  var DEFAULT_TRACKS = [
+    { id: 'superconductors', short_name: 'Superconductors', name: 'Room-Temperature Superconductors' },
+    { id: 'batteries', short_name: 'Batteries', name: 'Cobalt-Free & Solid-State Batteries' },
+    { id: 'climate-catalysts', short_name: 'Climate Catalysts', name: 'Green Hydrogen & Carbon Capture' },
+    { id: 'clean-magnets', short_name: 'Clean Magnets', name: 'Rare-Earth-Free Wind & EV Magnets' },
+    { id: 'clean-solar', short_name: 'Clean Solar', name: 'Lead-Free Solar & Power Electronics' }
+  ];
+  function trackList(){ return (state.tracks && state.tracks.length) ? state.tracks : DEFAULT_TRACKS; }
+  function trackLabel(id){
+    var key = id || 'superconductors';
+    var list = trackList();
+    for (var i = 0; i < list.length; i++){ if (list[i].id === key) return list[i].short_name || list[i].name || key; }
+    return key;
+  }
+
   function renderJobs(){
     var box = $('jobs'); box.textContent = '';
     Object.keys(state.jobs).sort().forEach(function(id){
@@ -512,6 +535,7 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
       var txt = document.createElement('span'); txt.className = 'job-body';
       var q = document.createElement('span'); q.className = 'q'; q.textContent = j.question || id;
       var meta = document.createElement('span'); meta.className = 'jid'; meta.textContent = id;
+      var tp = document.createElement('span'); tp.className = 'pill pill-track'; tp.textContent = trackLabel(j.track); meta.appendChild(tp);
       if (j.state){ var p = document.createElement('span'); p.className = 'pill'; p.textContent = j.state; meta.appendChild(p); }
       txt.appendChild(q); txt.appendChild(meta);
       lab.appendChild(r); lab.appendChild(txt); lab.appendChild(makeColabBtn(id)); box.appendChild(lab);
@@ -1127,6 +1151,60 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
 
   async function loadMe(){ try { var r = await fetch('/api/me', { credentials: 'same-origin' }); if (r.ok){ var me = await r.json(); state.authed = !!(me && me.authenticated && me.login); if (state.authed) $('auth-login').textContent = '@' + me.login; refresh(); } } catch (_){} }
   // Point the "make one in Colab" guide at the preselected job, else a needed MgB2 job (shortest), else any.
+  function renderGuideTrackBar(){
+    var bar = $('guide-tracks');
+    if (!bar) return;
+    bar.textContent = '';
+    var items = [{ id: 'all', short_name: 'All tracks' }].concat(trackList());
+    items.forEach(function(tr){
+      var btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'track-chip' + (state.activeTrack === tr.id ? ' active' : '');
+      btn.setAttribute('aria-pressed', state.activeTrack === tr.id ? 'true' : 'false');
+      btn.textContent = tr.short_name || tr.name || tr.id;
+      btn.addEventListener('click', function(){ state.activeTrack = tr.id; renderGuideTrackBar(); renderGuideJobsList(); });
+      bar.appendChild(btn);
+    });
+  }
+
+  function renderGuideJobsList(){
+    var gbox = $('guide-jobs');
+    if (!gbox) return;
+    gbox.textContent = '';
+    var ids = Object.keys(state.jobs).sort().filter(function(id){
+      if (state.activeTrack === 'all') return true;
+      var tr = ((state.jobs[id] || {}).track) || 'superconductors';
+      return tr === state.activeTrack;
+    });
+    if (!ids.length){
+      var box = document.createElement('div'); box.className = 'track-empty';
+      var p1 = document.createElement('p'); p1.style.margin = '0 0 8px';
+      p1.textContent = 'No live jobs are queued in ' + trackLabel(state.activeTrack) + ' yet — this track is open for published crystal proposals using the general Quantum ESPRESSO property recipe.';
+      var row = document.createElement('div'); row.className = 'row'; row.style.marginTop = '6px';
+      var prop = document.createElement('a');
+      prop.className = 'btn btn-ghost'; prop.target = '_blank'; prop.rel = 'noopener';
+      prop.href = 'https://github.com/${safeRepo}/issues/new?template=propose-job.yml';
+      prop.textContent = 'Propose a published job';
+      var allBtn = document.createElement('button');
+      allBtn.type = 'button'; allBtn.className = 'btn btn-ghost'; allBtn.textContent = 'Show active jobs';
+      allBtn.addEventListener('click', function(){ state.activeTrack = 'all'; renderGuideTrackBar(); renderGuideJobsList(); });
+      row.appendChild(prop); row.appendChild(allBtn);
+      box.appendChild(p1); box.appendChild(row); gbox.appendChild(box);
+      return;
+    }
+    ids.forEach(function(id){
+      var j = state.jobs[id] || {};
+      var row = document.createElement('div'); row.className = 'job'; row.style.cursor = 'default';
+      var txt = document.createElement('span'); txt.className = 'job-body';
+      var qs = document.createElement('span'); qs.className = 'q'; qs.textContent = j.question || id;
+      var meta = document.createElement('span'); meta.className = 'jid'; meta.textContent = id;
+      var tp = document.createElement('span'); tp.className = 'pill pill-track'; tp.textContent = trackLabel(j.track); meta.appendChild(tp);
+      if (j.state){ var p = document.createElement('span'); p.className = 'pill'; p.textContent = j.state; meta.appendChild(p); }
+      txt.appendChild(qs); txt.appendChild(meta);
+      row.appendChild(txt); row.appendChild(makeColabBtn(id)); gbox.appendChild(row);
+    });
+  }
+
   function guideJob(){
     var ids = Object.keys(state.jobs).sort();
     var needed = ids.filter(function(id){ var st = (state.jobs[id] || {}).state || ''; return st === 'open' || st === 'needs a second run'; });
@@ -1135,28 +1213,18 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
     var q = jobQuestion(pick);
     $('guide-job').textContent = pick + (q ? ' (' + q + ')' : '');
     $('guide-open').href = colabUrl(pick);
-    var gbox = $('guide-jobs');
-    if (gbox){
-      gbox.textContent = '';
-      ids.forEach(function(id){
-        var j = state.jobs[id] || {};
-        var row = document.createElement('div'); row.className = 'job'; row.style.cursor = 'default';
-        var txt = document.createElement('span'); txt.className = 'job-body';
-        var qs = document.createElement('span'); qs.className = 'q'; qs.textContent = j.question || id;
-        var meta = document.createElement('span'); meta.className = 'jid'; meta.textContent = id;
-        if (j.state){ var p = document.createElement('span'); p.className = 'pill'; p.textContent = j.state; meta.appendChild(p); }
-        txt.appendChild(qs); txt.appendChild(meta);
-        row.appendChild(txt); row.appendChild(makeColabBtn(id)); gbox.appendChild(row);
-      });
-      show($('guide-all-wrap'), ids.length > 1);
-    }
+    renderGuideTrackBar();
+    renderGuideJobsList();
+    show($('guide-all-wrap'), ids.length > 0);
   }
 
   async function loadJobs(){
     try {
       var r = await fetch('/api/jobs'); if (!r.ok) throw new Error();
-      var d = await r.json(); state.jobs = (d && d.jobs && typeof d.jobs === 'object') ? d.jobs : {};
-    } catch (_){ state.jobs = {}; }
+      var d = await r.json();
+      state.jobs = (d && d.jobs && typeof d.jobs === 'object') ? d.jobs : {};
+      state.tracks = (d && Array.isArray(d.tracks)) ? d.tracks : [];
+    } catch (_){ state.jobs = {}; state.tracks = []; }
     var q = new URLSearchParams(location.search).get('job');
     if (q && JOB_RE.test(q)){ state.preset = q; if (!state.queue.length) state.job = q; }
     guideJob();
