@@ -21,8 +21,8 @@ lab takes no payments.
 Open **[Donate a run (Auto-Donor) in Colab](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/auto-donor.ipynb)**
 and choose **Runtime → Run all**.
 
-- Picks an open job (or one waiting for a second run) that fits your chosen time budget, randomized so donors don't all pile onto the same job.
-- Downloads and SHA-256-verifies the pinned `run.py` and job file from that job's committed notebook, runs Quantum ESPRESSO 7.4 on CPU (no GPU needed; High-RAM is ~2x faster), plots your result, downloads the `.tgz`, prints a prefilled submission link, and **automatically disconnects the VM** when done so no extra compute units are burned.
+- Supports both **single runs** and **bounded bulk batches**: set `max_runs` (`1..10`), fail-closed `max_credit_units` (hard-clamped `<= 5.0` units per browser session), and `max_minutes_budget` right in Step 1 to run multiple distinct needed jobs back-to-back without repeating a job.
+- Downloads and SHA-256-verifies the pinned `run.py` and job file from each job's committed notebook, runs Quantum ESPRESSO 7.4 on CPU (no GPU needed; High-RAM is ~2x faster), plots your results, downloads each `.tgz` (with direct per-run Save links), prints a prefilled submission link, and **automatically disconnects the VM** when done so no extra compute units are burned.
 - Asks for no password, token, or Drive access and sends nothing on its own.
 
 You need a Google account with positive Colab compute units (a paid Colab plan, Google AI Pro, or Google AI Ultra).
@@ -39,8 +39,8 @@ Or pick a specific job directly:
 
 "About" means estimated from a run on the other machine ([times.json](times.json)). The live state of each job is in
 [board.json](board.json). Every per-job notebook also includes an optional disconnect cell at the end to stop billing
-automatically. Then drop the downloaded `.tgz` on **[submit.craigmerry.com](https://submit.craigmerry.com)** (sign in with
-GitHub; the page finds the job inside the file and shows the verdict), or attach it to a
+automatically. Then drop one or multiple downloaded `.tgz` files at once on **[submit.craigmerry.com](https://submit.craigmerry.com)**
+(sign in with GitHub; the page detects each job from inside the file and shows live verdicts), or attach it to a
 [GitHub issue](https://github.com/craigm26/rtlab-runs/issues/new?template=submit-run.yml) instead.
 
 ### 2. Donate expiring monthly Colab units automatically (`rtlab-donate`)
@@ -61,11 +61,12 @@ rtlab-donate timer                            # daily auto-run + 30-min watchdog
 rtlab-donate status                           # spending, estimated runs left, open board jobs
 ```
 
-Or donate a single run from a terminal or AI agent:
+Or donate a single run or bounded multi-job batch from a terminal or AI agent:
 
 ```bash
 rtlab-donate mgb2-grid-40 --submit --name "your board name"
-# (or from a checkout: python3 donate.py mgb2-grid-40 --submit --name "your board name")
+rtlab-donate auto --max-runs 4 --budget-units 0.5 --submit --name "your board name"
+# (or from a checkout: python3 donate.py auto --max-runs 4 --budget-units 0.5 --submit)
 ```
 
 **Fail-closed spending guards:** never starts if your balance is below `--floor` (minimum 10 units), never spends more
@@ -94,8 +95,13 @@ rtlab-donate auto --local --submit            # or: python3 donate.py mgb2-grid-
 
 You can also open a pull request by hand; the sidecar `.json` is
 `{"donor": "", "ran_in_own_account": true, "license": "CC-BY-4.0"}`.
-For the optional Cloudflare Worker + R2 browser upload dropbox (GitHub sign-in, drag-and-drop `.tgz` upload, automatic
+For the optional Cloudflare Worker + R2 browser upload dropbox (GitHub sign-in, single or multi-file drag-and-drop `.tgz` upload, automatic
 `intake.yml` dispatch), see [dropbox/](dropbox/README.md).
+
+### 4. Partner labs, HPC clusters, and large compute grants
+
+Representing a university HPC cluster, national lab (ACCESS / NERSC / EuroHPC), or cloud-credit sponsor? See
+**[PARTNER_LABS.md](PARTNER_LABS.md)** and **[infra/](infra/README.md)** for the Two-Independent-Institutions confirmation rule, Tier 1–3 job scaling, R2/NOMAD archival architecture, and ready-to-run **Slurm**, **Apptainer/Singularity**, **Kubernetes IndexedJob**, and sharded `batch_runner.py` templates.
 
 ## How a result is trusted
 
@@ -177,5 +183,5 @@ donor CLI safety guards.
 
 ## Lab notes
 
-Dated notes on what the lab computed and learned, for later scientists and agents: [notes/](notes/README.md).
+Dated notes on what the lab computed and learned, for later scientists and agents: [notes/](notes/README.md), including the **[Scientific Techniques & Computational Roadmap](notes/techniques-roadmap.md)** (EPW, SSCHA, SCDFT, kinetic metastability, MLIP caveats, unconventional mechanisms, and pre-registered next jobs).
 Tools used in them: `tools/eliashberg.py`, `tools/pbe_hull.py`.

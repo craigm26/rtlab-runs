@@ -159,38 +159,69 @@ Run the optional disconnect cell below (or choose **Runtime → Disconnect and d
 
 
 def build_auto_donor_notebook():
-    """Single one-click Colab notebook that auto-picks an open/needed job and verifies SHA-256 pins."""
+    """One-click Colab notebook supporting single runs or credit-capped bulk batches with SHA-256 verification."""
     cells = [
-        md(f"""# Donate a run to RT Lab — 1-click Auto-Donor
+        md(f"""# Donate runs to RT Lab — 1-click Auto-Donor (Single or Bulk)
 
-**No coding or physics background needed.** If you subscribe to **Google AI Pro**, **Google AI Ultra**, or **Colab Pro**, your plan already includes monthly Google Colab compute units that expire if unused (check yours right now via **Runtime → View resources**). Pressing **Runtime → Run all** uses a tiny slice of one unit (~0.03 to 0.15 units, CPU-only, 8–34 minutes) to independently double-check one published crystal calculation for [RT Lab](https://craigmerry.com/rtlab/).
+**No coding or physics background needed.** If you subscribe to **Google AI Pro**, **Google AI Ultra**, or **Colab Pro**, your plan already includes monthly Google Colab compute units that expire if unused (check yours right now via **Runtime → View resources**). Pressing **Runtime → Run all** uses a tiny slice of one unit (~0.03 to 0.16 units per job, CPU-only, 8–34 minutes) to independently double-check published crystal calculations for [RT Lab](https://craigmerry.com/rtlab/).
+
+**Single run or bulk batch in one tab:** Leave `max_runs = 1` for a single quick run, or raise `max_runs` (up to 10) together with `max_credit_units` (hard-clamped fail-closed to **<= 5.0 units** per session) and `max_minutes_budget` (15–240 min) to donate a bounded batch of distinct needed jobs automatically. The notebook re-checks remaining credit and wall-clock budgets before every next job, stops fail-closed before exceeding either cap, and auto-disconnects the VM when done.
 
 Want the 2-minute plain-English story of why room-temperature superconductivity could transform clean power grids, helium-free medical MRIs, and fusion magnets? Read **[craigmerry.com/rtlab/start.html](https://craigmerry.com/rtlab/start.html)**.
 
 **Quick 3-step guide (zero coding):**
-1. Choose **Runtime → Run all** above (if Colab shows its standard reminder that this notebook came from GitHub, click **Run anyway**). Optional: **Runtime → Change runtime type → High-RAM** runs ~2x faster.
-2. Keep this tab open for ~10–30 minutes while your cloud CPU checks one published crystal and saves a `.tgz` file to your Downloads folder (the VM disconnects itself automatically when done so no extra units are burned).
-3. Drop the `.tgz` file on **[submit.craigmerry.com](https://submit.craigmerry.com)** (sign in with GitHub so nobody can confirm their own run; pick any board name or stay anonymous).
+1. Choose your caps in Step 1 (defaults: 1 run, 0.5 units, 60 min) and press **Runtime → Run all** (click **Run anyway** on Colab's standard GitHub notice). Optional: **Runtime → Change runtime type → High-RAM** runs ~2x faster.
+2. Keep this tab open while your cloud CPU checks the crystal(s), saves each `.tgz` file to your Downloads folder (plus clickable offline Save buttons), and disconnects the VM automatically so no extra units are burned.
+3. Drop your `.tgz` file — or drag **all `.tgz` files from a bulk session at once** — onto **[submit.craigmerry.com](https://submit.craigmerry.com)** (sign in with GitHub so nobody can confirm their own run; pick any board name or stay anonymous).
 
 **Public-benefit mission:** No room-temperature superconductor is claimed as found. Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
 
-**What it does not do:** asks for no password, token, or Google Drive access, never uses expensive GPUs, and sends nothing on its own.
+**What it does not do:** asks for no password, token, or Google Drive access, never uses expensive GPUs, never buys units, and sends nothing on its own.
 
 **Under the hood (for physicists & auditors):**
-- Reads live [board.json](https://github.com/{REPO}/blob/main/board.json) and [times.json](https://github.com/{REPO}/blob/main/times.json) to pick an `open` or `needs a second run` job within your time budget (randomized to avoid stampedes).
-- Reads commit-pinned SHA-256 hashes from that job's committed notebook for `run.py` and `jobs/<job>.json`, downloads both from that pinned commit, and refuses to run if a single byte differs.
-- Runs Quantum ESPRESSO 7.4 on CPU, plots the result, downloads the `.tgz`, prints a direct dropbox + GitHub submission link, and auto-disconnects the Colab runtime."""),
-        code(f"""#@title 1. Settings & pick an open job
+- Reads live [board.json](https://github.com/{REPO}/blob/main/board.json) and [times.json](https://github.com/{REPO}/blob/main/times.json) to pick `open` or `needs a second run` jobs that fit your remaining credit and time budgets (randomized to avoid stampedes; never repeats a job in the same session).
+- Uses measured Colab burn rates (`cpu`: 0.08 u/hr, `cpu-highmem`: 0.26 u/hr, plus 3 min setup overhead) and hard-clamps `max_credit_units <= 5.0`, `max_runs <= 10`, and `max_minutes_budget <= 240` fail-closed.
+- Before EVERY job in the session, reads commit-pinned SHA-256 hashes from that job's committed notebook for `run.py` and `jobs/<job>.json`, downloads both from that pinned commit, and refuses to run if a single byte differs.
+- Runs Quantum ESPRESSO 7.4 on CPU in an isolated directory per job, plots each result, downloads every `.tgz` with persistent Save links, and auto-disconnects the Colab runtime."""),
+        code(f"""#@title 1. Settings, credit budget & verify first job
 job_mode = "auto-pick needed" #@param ["auto-pick needed", "specific job"]
 specific_job = "" #@param {{type:"string"}}
-max_minutes_budget = 60 #@param {{type:"slider", min:15, max:180, step:5}}
+max_runs = 1 #@param {{type:"slider", min:1, max:10, step:1}}
+max_credit_units = 0.5 #@param {{type:"slider", min:0.05, max:5.0, step:0.05}}
+max_minutes_budget = 60 #@param {{type:"slider", min:15, max:240, step:5}}
 auto_disconnect = True #@param {{type:"boolean"}}
 
-import hashlib, json, os, random, re, urllib.request
+import hashlib, json, math, os, random, re, time, urllib.request
 from pathlib import Path
 
 REPO = '{REPO}'
 RAW_MAIN = f'https://raw.githubusercontent.com/{{REPO}}/main/'
+
+# Hard fail-closed browser-session caps so an unattended tab can never drain an account.
+MAX_SESSION_RUNS = 10
+MAX_SESSION_CREDIT_UNITS = 5.0
+MAX_SESSION_MINUTES = 240.0
+MEASURED_UNITS_PER_HOUR = {{'cpu': 0.08, 'cpu-highmem': 0.26}}
+SETUP_OVERHEAD_MINUTES = 3.0
+DEFAULT_UNKNOWN_MINUTES = 60.0
+
+if isinstance(max_runs, bool) or not isinstance(max_runs, (int, float)) or not math.isfinite(max_runs) or int(max_runs) < 1:
+    raise SystemExit(f'Invalid max_runs={{max_runs!r}}: must be a finite integer >= 1.')
+if int(max_runs) > MAX_SESSION_RUNS:
+    print(f'Clamped max_runs from {{int(max_runs)}} to hard session cap {{MAX_SESSION_RUNS}}.')
+max_runs = min(int(max_runs), MAX_SESSION_RUNS)
+
+if isinstance(max_credit_units, bool) or not isinstance(max_credit_units, (int, float)) or not math.isfinite(max_credit_units) or float(max_credit_units) <= 0:
+    raise SystemExit(f'Invalid max_credit_units={{max_credit_units!r}}: must be a finite number > 0.')
+if float(max_credit_units) > MAX_SESSION_CREDIT_UNITS:
+    print(f'Clamped max_credit_units from {{float(max_credit_units):.2f}} to hard browser-session cap {{MAX_SESSION_CREDIT_UNITS:.2f}} units.')
+max_credit_units = min(float(max_credit_units), MAX_SESSION_CREDIT_UNITS)
+
+if isinstance(max_minutes_budget, bool) or not isinstance(max_minutes_budget, (int, float)) or not math.isfinite(max_minutes_budget) or float(max_minutes_budget) <= 0:
+    raise SystemExit(f'Invalid max_minutes_budget={{max_minutes_budget!r}}: must be a finite number > 0.')
+if float(max_minutes_budget) > MAX_SESSION_MINUTES:
+    print(f'Clamped max_minutes_budget from {{float(max_minutes_budget):.0f}} to hard session cap {{MAX_SESSION_MINUTES:.0f}} min.')
+max_minutes_budget = min(float(max_minutes_budget), MAX_SESSION_MINUTES)
 
 # Detect whether this Colab runtime is High-RAM (~8+ vCPUs / >=24 GB RAM) or standard CPU.
 mem_gb = 0.0
@@ -201,7 +232,11 @@ try:
 except Exception:
     pass
 machine = 'cpu-highmem' if (os.cpu_count() or 2) >= 6 or mem_gb >= 24 else 'cpu'
-print(f'Runtime detected: {{machine}} ({{os.cpu_count()}} vCPUs, ~{{mem_gb:.1f}} GB RAM)')
+UNIT_RATE = MEASURED_UNITS_PER_HOUR[machine]
+_clock = time.monotonic
+SESSION_START = _clock()
+print(f'Runtime detected: {{machine}} ({{os.cpu_count()}} vCPUs, ~{{mem_gb:.1f}} GB RAM, ~{{UNIT_RATE:.2f}} units/hr)')
+print(f'Session caps: up to {{max_runs}} run(s), <= {{max_credit_units:.2f}} units (hard max {{MAX_SESSION_CREDIT_UNITS:.1f}}), <= {{max_minutes_budget:.0f}} min')
 
 board = json.loads(urllib.request.urlopen(RAW_MAIN + 'board.json', timeout=30).read())
 times = json.loads(urllib.request.urlopen(RAW_MAIN + 'times.json', timeout=30).read())
@@ -212,90 +247,295 @@ def est_minutes(job_id):
     val = entry.get(machine)
     if isinstance(val, list) and val:
         return float(val[0])
+    if machine == 'cpu' and isinstance(entry.get('cpu-highmem'), list) and entry['cpu-highmem']:
+        return float(entry['cpu-highmem'][0]) * 2.2
+    if machine == 'cpu-highmem' and isinstance(entry.get('cpu'), list) and entry['cpu']:
+        return float(entry['cpu'][0])
     return None
 
-if job_mode == 'specific job':
-    JOB = specific_job.strip()
-    assert re.fullmatch(r'[a-z0-9-]{{3,40}}', JOB) and JOB in board['jobs'], (
-        f'Unknown job {{JOB!r}}. Available jobs: {{", ".join(sorted(board["jobs"]))}}'
-    )
-else:
-    open_jobs = [j for j, v in board['jobs'].items() if v.get('state') == 'open' and re.fullmatch(r'[a-z0-9-]{{3,40}}', j)]
-    second_jobs = [j for j, v in board['jobs'].items() if v.get('state') == 'needs a second run' and re.fullmatch(r'[a-z0-9-]{{3,40}}', j)]
+def est_run_minutes(job_id):
+    base = est_minutes(job_id)
+    return (base if (base is not None and base > 0) else DEFAULT_UNKNOWN_MINUTES) + SETUP_OVERHEAD_MINUTES
+
+def est_run_units(job_id):
+    return (est_run_minutes(job_id) / 60.0) * UNIT_RATE
+
+def session_spent():
+    elapsed_min = max(0.0, (_clock() - SESSION_START) / 60.0)
+    return elapsed_min, (elapsed_min / 60.0) * UNIT_RATE
+
+def pick_next_job(completed_jobs, remaining_minutes, remaining_units, live_board=None):
+    b = live_board if live_board is not None else board
+    if remaining_minutes <= 0 or remaining_units <= 0:
+        return None, f'session budget exhausted ({{remaining_minutes:.1f}} min / {{remaining_units:.3f}} units left)'
+    if job_mode == 'specific job':
+        j = specific_job.strip()
+        assert re.fullmatch(r'[a-z0-9-]{{3,40}}', j) and j in b['jobs'], (
+            f'Unknown job {{j!r}}. Available jobs: {{", ".join(sorted(b["jobs"]))}}'
+        )
+        if j in completed_jobs:
+            return None, f'specific job {{j}} already completed in this session'
+        need_min, need_u = est_run_minutes(j), est_run_units(j)
+        if need_min > remaining_minutes + 1e-9:
+            return None, f'{{j}} needs ~{{need_min:.0f}} min (incl. setup), over remaining {{remaining_minutes:.0f}} min budget'
+        if need_u > remaining_units + 1e-9:
+            return None, f'{{j}} needs ~{{need_u:.3f}} units, over remaining {{remaining_units:.3f}} unit cap'
+        return j, None
+    open_jobs = [
+        j for j, v in b['jobs'].items()
+        if v.get('state') == 'open' and j not in completed_jobs and re.fullmatch(r'[a-z0-9-]{{3,40}}', j)
+    ]
+    second_jobs = [
+        j for j, v in b['jobs'].items()
+        if v.get('state') == 'needs a second run' and j not in completed_jobs and re.fullmatch(r'[a-z0-9-]{{3,40}}', j)
+    ]
     def fits(jobs):
-        return sorted(j for j in jobs if est_minutes(j) is None or est_minutes(j) <= max_minutes_budget)
+        return sorted(
+            j for j in jobs
+            if est_run_minutes(j) <= remaining_minutes + 1e-9 and est_run_units(j) <= remaining_units + 1e-9
+        )
     pool = fits(open_jobs) or fits(second_jobs)
     if not pool:
         all_needed = sorted(open_jobs + second_jobs)
-        assert all_needed, 'Every job on the board is already confirmed! Thank you.'
-        shortest = min(all_needed, key=lambda j: est_minutes(j) or 999)
-        raise SystemExit(
-            f'No needed job fits max_minutes_budget={{max_minutes_budget}} min on {{machine}}. '
-            f'Shortest needed job is {{shortest}} (~{{est_minutes(shortest):.0f}} min). '
-            'Raise max_minutes_budget or switch to Runtime > Change runtime type > High-RAM.'
+        if not all_needed:
+            return None, (
+                'all needed jobs on the board are already completed in this session!'
+                if completed_jobs else 'Every job on the board is already confirmed! Thank you.'
+            )
+        shortest = min(all_needed, key=est_run_minutes)
+        return None, (
+            f'No remaining needed job fits remaining budget ({{remaining_minutes:.0f}} min, {{remaining_units:.3f}} units on {{machine}}). '
+            f'Shortest remaining job is {{shortest}} (~{{est_run_minutes(shortest):.0f}} min, ~{{est_run_units(shortest):.3f}} units).'
         )
-    JOB = random.choice(pool)
+    return random.choice(pool), None
+
+def fetch_and_verify_job(job_id):
+    # Fetch the job's committed per-job notebook and verify commit-pinned SHA-256 hashes for run.py & jobs/<job_id>.json.
+    nb = json.loads(urllib.request.urlopen(f'{{RAW_MAIN}}notebooks/{{job_id}}.ipynb', timeout=30).read())
+    cell1 = ''.join(next(c for c in nb['cells'] if c['cell_type'] == 'code')['source'])
+    base_m = re.search(rf"BASE\\s*=\\s*'(https://raw\\.githubusercontent\\.com/{{re.escape(REPO)}}/[0-9a-f]{{{{40}}}}/)'", cell1)
+    assert base_m, f'Could not find commit-pinned BASE URL in notebooks/{{job_id}}.ipynb'
+    pinned_base = base_m.group(1)
+    pins = dict(re.findall(r"'([^']+)':\\s*'([0-9a-f]{{64}})'", cell1))
+    assert 'run.py' in pins and f'jobs/{{job_id}}.json' in pins, f'Missing SHA-256 pins in notebooks/{{job_id}}.ipynb'
+    for path in ('run.py', f'jobs/{{job_id}}.json'):
+        data = urllib.request.urlopen(pinned_base + path, timeout=60).read()
+        got = hashlib.sha256(data).hexdigest()
+        assert got == pins[path], f'{{path}} SHA-256 mismatch (got {{got}}, expected {{pins[path]}})'
+        Path('/content/' + path.split('/')[-1]).write_bytes(data)
+        print(f'Verified {{path}} (sha256 {{got[:12]}}...)')
+    return pins
+
+JOB, _first_stop = pick_next_job(set(), max_minutes_budget, max_credit_units, board)
+if JOB is None:
+    raise SystemExit(_first_stop)
 
 info = board['jobs'][JOB]
-est = est_minutes(JOB)
-print(f'Selected job: {{JOB}} (state: {{info["state"]}}, ~{{est:.0f}} min on {{machine}})' if est else f'Selected job: {{JOB}} (state: {{info["state"]}})')
+print(
+    f'First selected job: {{JOB}} (state: {{info["state"]}}, '
+    f'~{{est_run_minutes(JOB):.0f}} min incl. setup, ~{{est_run_units(JOB):.3f}} units on {{machine}})'
+)
 print('Question:', info['question'])
-
-# Fetch the job's committed per-job notebook and verify commit-pinned SHA-256 hashes for run.py & jobs/<JOB>.json.
-nb = json.loads(urllib.request.urlopen(f'{{RAW_MAIN}}notebooks/{{JOB}}.ipynb', timeout=30).read())
-cell1 = ''.join(next(c for c in nb['cells'] if c['cell_type'] == 'code')['source'])
-base_m = re.search(rf"BASE\\s*=\\s*'(https://raw\\.githubusercontent\\.com/{{re.escape(REPO)}}/[0-9a-f]{{{{40}}}}/)'", cell1)
-assert base_m, f'Could not find commit-pinned BASE URL in notebooks/{{JOB}}.ipynb'
-PINNED_BASE = base_m.group(1)
-pins = dict(re.findall(r"'([^']+)':\\s*'([0-9a-f]{{64}})'", cell1))
-assert 'run.py' in pins and f'jobs/{{JOB}}.json' in pins, f'Missing SHA-256 pins in notebooks/{{JOB}}.ipynb'
-
-for path in ('run.py', f'jobs/{{JOB}}.json'):
-    data = urllib.request.urlopen(PINNED_BASE + path, timeout=60).read()
-    got = hashlib.sha256(data).hexdigest()
-    assert got == pins[path], f'{{path}} SHA-256 mismatch (got {{got}}, expected {{pins[path]}})'
-    Path('/content/' + path.split('/')[-1]).write_bytes(data)
-    print(f'Verified {{path}} (sha256 {{got[:12]}}...)')
+fetch_and_verify_job(JOB)
 """),
-        code("""#@title 2. Run the calculation
-import importlib, sys
-sys.path.insert(0, '/content')
-import run; importlib.reload(run)
-result = run.main(f'/content/{JOB}.json', '/content/donor')
+        code("""#@title 2. Run the calculation(s)
+import importlib, json, shutil, sys, urllib.request
+from pathlib import Path
+
+CONTENT_DIR = Path('/content/')
+DONOR_ROOT = Path('/content/donor')
+if str(CONTENT_DIR) not in sys.path:
+    sys.path.insert(0, str(CONTENT_DIR))
+
+COMPLETED_JOBS = set()
+FINISHED_RUNS = []
+STOP_REASON = None
+live_board = board
+
+for run_idx in range(1, max_runs + 1):
+    elapsed_min, spent_units = session_spent()
+    rem_min = max_minutes_budget - elapsed_min
+    rem_units = max_credit_units - spent_units
+
+    if run_idx == 1:
+        current_job = JOB
+        need_min, need_u = est_run_minutes(current_job), est_run_units(current_job)
+        if need_min > rem_min + 1e-9 or need_u > rem_units + 1e-9:
+            STOP_REASON = (
+                f'stopped fail-closed before {current_job}: needs ~{need_min:.0f} min / ~{need_u:.3f} units, '
+                f'only {rem_min:.0f} min / {rem_units:.3f} units left'
+            )
+            print(STOP_REASON)
+            break
+    else:
+        if rem_min <= 0 or rem_units <= 0:
+            STOP_REASON = f'session cap reached ({elapsed_min:.1f}/{max_minutes_budget:.0f} min, {spent_units:.3f}/{max_credit_units:.2f} units)'
+            print('Stopping batch:', STOP_REASON)
+            break
+        try:
+            live_board = json.loads(urllib.request.urlopen(RAW_MAIN + 'board.json', timeout=30).read())
+        except Exception:
+            pass
+        current_job, STOP_REASON = pick_next_job(COMPLETED_JOBS, rem_min, rem_units, live_board)
+        if current_job is None:
+            print(f'Stopping batch after {len(FINISHED_RUNS)} run(s): {STOP_REASON}')
+            break
+        assert current_job not in COMPLETED_JOBS, f'Refusing to repeat {current_job} in the same session'
+        print(
+            f'\\n=== Run {run_idx}/{max_runs}: {current_job} '
+            f'(est ~{est_run_minutes(current_job):.0f} min, ~{est_run_units(current_job):.3f} units; '
+            f'remaining budget ~{rem_min:.0f} min / ~{rem_units:.3f} units) ==='
+        )
+        fetch_and_verify_job(current_job)
+
+    if run_idx == 1:
+        print(
+            f'=== Run 1/{max_runs}: {current_job} '
+            f'(est ~{est_run_minutes(current_job):.0f} min, ~{est_run_units(current_job):.3f} units) ==='
+        )
+
+    import run; importlib.reload(run)
+    job_out = DONOR_ROOT / current_job
+    shutil.rmtree(job_out / 'work', ignore_errors=True)
+    job_out.mkdir(parents=True, exist_ok=True)
+    t0 = _clock()
+    res_path = Path(run.main(str(CONTENT_DIR / f'{current_job}.json'), str(job_out)))
+    dt_min = max(0.0, (_clock() - t0) / 60.0)
+    COMPLETED_JOBS.add(current_job)
+    FINISHED_RUNS.append({
+        'job': current_job,
+        'path': res_path,
+        'work_dir': job_out / 'work',
+        'elapsed_min': dt_min,
+        'est_units': (dt_min / 60.0) * UNIT_RATE,
+        'question': (live_board or board)['jobs'].get(current_job, {}).get('question', ''),
+    })
+    JOB = current_job
+    result = res_path
+
+tot_min, tot_units = session_spent()
+print(f'\\nBatch summary: {len(FINISHED_RUNS)}/{max_runs} run(s) finished in {tot_min:.1f} min (~{tot_units:.3f}/{max_credit_units:.2f} est. units on {machine})')
+for idx, r in enumerate(FINISHED_RUNS, 1):
+    print(f'  {idx}. {r["job"]:18} {r["elapsed_min"]:5.1f} min  ~{r["est_units"]:.3f} u  {r["path"].name}')
+if STOP_REASON:
+    print('Stop note:', STOP_REASON)
 """),
-        code("#@title 3. See your result\n" + PLOT_CODE),
-        code(f"""#@title 4. Download result & get submission link
-import base64
+        code("""#@title 3. See your result(s)
+import re, numpy as np, matplotlib.pyplot as plt
+from pathlib import Path
+
+_runs_to_plot = list(globals().get('FINISHED_RUNS') or [])
+if not _runs_to_plot and Path('/content/donor/work/elph.out').is_file():
+    _runs_to_plot = [{'job': globals().get('JOB', 'run'), 'work_dir': Path('/content/donor/work')}]
+
+if not _runs_to_plot:
+    print('No completed runs to plot yet.')
+else:
+    for _r in _runs_to_plot:
+        _job = _r['job']
+        w = str(_r['work_dir']).rstrip('/') + '/'
+        print(f'\\n--- {_job} ---')
+        soft = []
+        for blk in open(w + 'elph.out').read().split('Diagonalizing the dynamical matrix')[1:]:
+            f = sorted(float(x) for x in re.findall(r'freq \\(\\s*\\d+\\) =\\s*[-\\d.]+ \\[THz\\] =\\s*([-\\d.]+) \\[cm-1\\]', blk))
+            soft += f[3:] if re.search(r'q = \\(\\s*0\\.0+\\s+0\\.0+\\s+0\\.0+\\s*\\)', blk) else f
+        if soft and min(soft) < -20:
+            print(f'Softest vibration: {min(soft):.0f} cm-1. Negative means this crystal, as built, would not hold together:')
+            print('it wants to distort. That is a real answer to the question, not a failed run. The coupling is not')
+            print('defined for an unstable crystal, so there is no plot. Go on to the download step and send the file.')
+        else:
+            lam = []
+            for x in re.findall(r'lambda\\s+(\\S+)\\s+dos', open(w + 'lambda').read()):
+                try: lam.append(float(x))
+                except ValueError: lam.append(float('nan'))
+            d = np.array([[float(v) for v in l.split()[:2]] for l in open(w + 'a2F.dos4') if re.match(r'\\s*-?\\d', l)])
+            mev, a2f = d[:, 0] * 13605.693, d[:, 1].clip(0)
+            fig, (a, b) = plt.subplots(1, 2, figsize=(11, 3.8))
+            a.fill_between(mev, a2f, color='#c8452c', lw=0); a.set(xlabel='vibration energy (meV)', ylabel='pull on the electrons', title=f'{_job}: Which vibrations do the work'); a.set_ylim(0)
+            b.plot(np.arange(1, len(lam) + 1) * .005, lam, 'o-', color='#1d1d1b'); b.set(xlabel='averaging width (Ry)', ylabel='total coupling', title=f'{_job}: A settled answer would be a flat line'); b.set_ylim(0)
+            for x in (a, b): x.spines[['top', 'right']].set_visible(False)
+            plt.tight_layout(); plt.show()
+            if soft: print(f'Softest vibration: {min(soft):.0f} cm-1 (negative means the crystal is unstable there)')
+"""),
+        code(f"""#@title 4. Download result(s) & get submission link
+import base64, html as _h, time
+from pathlib import Path
 from google.colab import files
 _rtlab_save_link_shown = False
-submit_url = f'https://submit.craigmerry.com/?job={{JOB}}'
-try:
-    import html as _h
-    from IPython.display import HTML as _H, display as _d
-    # A save link that carries the file itself, so it still works if the download stalls or the runtime disconnects.
-    _b64 = base64.b64encode(result.read_bytes()).decode()
-    _d(_H(f'<p style="font-size:1.1em"><a download="{{_h.escape(result.name, quote=True)}}" href="data:application/gzip;base64,{{_b64}}" '
-          f'style="padding:8px 14px;border-radius:999px;background:#17210f;color:#edf1dc;text-decoration:none;font-weight:700">'
-          f'Save {{_h.escape(result.name)}}</a> &nbsp;If it did not download by itself, click this. It works even after the runtime disconnects.</p>'))
-    _rtlab_save_link_shown = True
-except Exception:
-    pass
-print('Saving', result.name, 'to your browser Downloads folder...')
-files.download(str(result))
-issue_url = f'https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{{JOB}}'
-print('\\nSubmit your result file here (drag in ' + result.name + '):')
-print(submit_url)
-print('No GitHub sign-in on that page? Send it as a GitHub issue instead:', issue_url)
-try:
-    import html
-    from IPython.display import HTML, display
-    display(HTML(
-        f'<p style="font-size:1.05em"><strong>Next step:</strong> '
-        f'<a href="{{html.escape(submit_url, quote=True)}}" target="_blank" rel="noopener">Open the RT Lab dropbox for {{html.escape(JOB)}}</a>, '
-        f'sign in with GitHub and drop in <code>{{html.escape(result.name)}}</code> from your Downloads folder.</p>'
-    ))
-except Exception:
-    pass
+
+_runs = list(globals().get('FINISHED_RUNS') or [])
+if not _runs and 'result' in globals() and globals()['result'] is not None:
+    _runs = [{{'job': globals().get('JOB', 'run'), 'path': Path(globals()['result']), 'elapsed_min': 0.0, 'est_units': 0.0}}]
+
+if not _runs:
+    print('No completed result files to download. Check step 2 output above.')
+else:
+    _tot_min, _tot_units = session_spent() if 'session_spent' in globals() else (sum(r.get('elapsed_min', 0.0) for r in _runs), sum(r.get('est_units', 0.0) for r in _runs))
+    _buttons = []
+    for _r in _runs:
+        _p = Path(_r['path'])
+        _b64 = base64.b64encode(_p.read_bytes()).decode()
+        _meta = f' ({{_r.get("elapsed_min", 0.0):.1f}} min, ~{{_r.get("est_units", 0.0):.3f}} u)' if _r.get('elapsed_min') else ''
+        _buttons.append(
+            f'<p style="font-size:1.05em;margin:8px 0">'
+            f'<a download="{{_h.escape(_p.name, quote=True)}}" href="data:application/gzip;base64,{{_b64}}" '
+            f'style="padding:8px 14px;border-radius:999px;background:#17210f;color:#edf1dc;text-decoration:none;font-weight:700">'
+            f'Save {{_h.escape(_p.name)}}</a>'
+            f' &nbsp;<code>{{_h.escape(_r["job"])}}</code>{{_h.escape(_meta)}}</p>'
+        )
+    try:
+        from IPython.display import HTML as _H, display as _d
+        _hdr = (
+            f'<p style="font-size:1.05em"><strong>{{len(_runs)}} finished run(s)</strong> '
+            f'(session ~{{_tot_min:.1f}} min, ~{{_tot_units:.3f}} est. units). '
+            f'If any file did not auto-download, click its Save button below — it works even after disconnect:</p>'
+        )
+        _d(_H(_hdr + ''.join(_buttons)))
+        _rtlab_save_link_shown = True
+    except Exception:
+        pass
+
+    for _i, _r in enumerate(_runs):
+        _p = Path(_r['path'])
+        print(f'Saving {{_p.name}} ({{_i + 1}}/{{len(_runs)}}) to your browser Downloads folder...')
+        files.download(str(_p))
+        if _i + 1 < len(_runs):
+            time.sleep(1.5)
+
+    if len(_runs) == 1:
+        _j0 = _runs[0]['job']
+        _n0 = Path(_runs[0]['path']).name
+        submit_url = f'https://submit.craigmerry.com/?job={{_j0}}'
+        issue_url = f'https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{{_j0}}'
+        print('\\nSubmit your result file here (drag in ' + _n0 + '):')
+        print(submit_url)
+        print('No GitHub sign-in on that page? Send it as a GitHub issue instead:', issue_url)
+        try:
+            from IPython.display import HTML, display
+            display(HTML(
+                f'<p style="font-size:1.05em"><strong>Next step:</strong> '
+                f'<a href="{{_h.escape(submit_url, quote=True)}}" target="_blank" rel="noopener">Open the RT Lab dropbox for {{_h.escape(_j0)}}</a>, '
+                f'sign in with GitHub and drop in <code>{{_h.escape(_n0)}}</code> from your Downloads folder.</p>'
+            ))
+        except Exception:
+            pass
+    else:
+        submit_url = 'https://submit.craigmerry.com'
+        print(f'\\nSubmit ALL {{len(_runs)}} .tgz files in one drag-and-drop here:')
+        print(submit_url)
+        print('No GitHub sign-in on that page? Per-run GitHub issue links:')
+        for _r in _runs:
+            print(f"  {{_r['job']}}: https://github.com/{REPO}/issues/new?template=submit-run.yml&title=Run:+{{_r['job']}}")
+        try:
+            from IPython.display import HTML, display
+            _names = ', '.join(f'<code>{{_h.escape(Path(r["path"]).name)}}</code>' for r in _runs)
+            display(HTML(
+                f'<p style="font-size:1.05em"><strong>Next step:</strong> '
+                f'<a href="{{_h.escape(submit_url, quote=True)}}" target="_blank" rel="noopener">Open the RT Lab dropbox</a>, '
+                f'sign in with GitHub, and drag all {{len(_runs)}} files ({{_names}}) in at once.</p>'
+            ))
+        except Exception:
+            pass
 """),
         code(
             "#@title 5. Disconnect runtime and stop billing\n"
@@ -307,7 +547,7 @@ except Exception:
     return {
         "cells": cells,
         "metadata": {
-            "colab": {"name": "RT Lab: Donate a run (auto-pick)"},
+            "colab": {"name": "RT Lab: Donate runs (auto-pick & bulk)"},
             "kernelspec": {"name": "python3", "display_name": "Python 3"},
         },
         "nbformat": 4,

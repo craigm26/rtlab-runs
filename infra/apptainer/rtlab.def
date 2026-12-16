@@ -1,0 +1,93 @@
+Bootstrap: docker
+From: python:3.12-slim
+
+%labels
+    Author RT Lab (https://craigmerry.com/rtlab/)
+    Source https://github.com/craigm26/rtlab-runs
+    License MIT (runner scripts); CC-BY-4.0 (output bundles); Quantum ESPRESSO 7.4 GPL (from conda-forge)
+    Description Reproducible CPU-only Quantum ESPRESSO 7.4 container for RT Lab institutional HPC partners (Apptainer/Singularity)
+    Mission No room-temperature superconductor is claimed as found. Public-benefit development and licensing for humanitarian and physical-world (environmental) funds.
+
+%help
+    RT Lab Reproducible CPU Runner (Apptainer / Singularity)
+
+    Build from the root of a checked-out craigm26/rtlab-runs repository:
+        apptainer build rtlab.sif infra/apptainer/rtlab.def
+
+    Dry-run shard assignment and SHA-256 verification (no QE compute):
+        apptainer run rtlab.sif --repo-root /app --dry-run --shard-index 0 --shard-total 3
+
+    Run one Slurm/HPC shard writing bundles to host $OUT_DIR using node-local $TMPDIR:
+        apptainer exec --cleanenv \
+            --bind "${OUT_DIR}:/out" \
+            --bind "${TMPDIR}:/scratch" \
+            rtlab.sif \
+            python3 /app/infra/batch_runner.py \
+            --repo-root /app \
+            --shard-index "${SLURM_ARRAY_TASK_ID}" \
+            --shard-total "${SLURM_ARRAY_TASK_COUNT}" \
+            --donor "Your Institution HPC" \
+            --donor-org "your-institution-hpc" \
+            --np "${SLURM_CPUS_PER_TASK:-8}" \
+            --scratch /scratch \
+            --out /out
+
+    Run a single donor job with donate.py:
+        apptainer exec --cleanenv --bind "${OUT_DIR}:/out" rtlab.sif \
+            python3 /app/donate.py mgb2-grid-16 --local
+
+    NOTE: This container mirrors Dockerfile (CPU-only Quantum ESPRESSO 7.4 from conda-forge,
+    pinned micromamba installer, zero GPU dependencies). Published materials only.
+
+%files
+    run.py /app/run.py
+    judge.py /app/judge.py
+    intake.py /app/intake.py
+    donate.py /app/donate.py
+    board.json /app/board.json
+    times.json /app/times.json
+    donate /app/donate
+    jobs /app/jobs
+    notebooks /app/notebooks
+    infra /app/infra
+
+%environment
+    export RTLAB_MM=/opt/rtlab-mm
+    export RTLAB_LOCAL=1
+    export RTLAB_OUT=/out
+    export RTLAB_HOME=/tmp/rtlab-donor
+    export OMP_NUM_THREADS=1
+    export OPENBLAS_NUM_THREADS=1
+    export MKL_NUM_THREADS=1
+    export PYTHONUNBUFFERED=1
+    export PATH="/opt/rtlab-mm/root/envs/qe/bin:${PATH}"
+
+%post
+    set -eu
+    export DEBIAN_FRONTEND=noninteractive
+    export RTLAB_MM=/opt/rtlab-mm
+    export PYTHONUNBUFFERED=1
+
+    apt-get update
+    apt-get install -y --no-install-recommends ca-certificates
+    rm -rf /var/lib/apt/lists/*
+
+    # Install pinned micromamba + Quantum ESPRESSO 7.4 from conda-forge using run.py's verified installer.
+    python3 -c "import sys; sys.path.insert(0, '/app'); import run; run.install()"
+    rm -rf /opt/rtlab-mm/root/pkgs
+
+    chmod -R a+rX /opt/rtlab-mm /app
+    mkdir -p /out /scratch
+    chmod 1777 /out /scratch
+
+%runscript
+    exec python3 /app/infra/batch_runner.py --repo-root /app "$@"
+
+%test
+    set -eu
+    python3 --version
+    test -x /opt/rtlab-mm/root/envs/qe/bin/pw.x
+    test -x /opt/rtlab-mm/root/envs/qe/bin/ph.x
+    test -x /opt/rtlab-mm/root/envs/qe/bin/q2r.x
+    test -x /opt/rtlab-mm/root/envs/qe/bin/matdyn.x
+    python3 /app/infra/batch_runner.py --repo-root /app --dry-run --shard-index 0 --shard-total 1

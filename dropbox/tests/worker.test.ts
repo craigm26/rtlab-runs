@@ -880,4 +880,129 @@ describe('UI, /api/jobs, and /healthz', () => {
     assert.ok(scriptMatch?.[1]);
     assert.doesNotThrow(() => new Function(scriptMatch[1]!));
   });
+
+  it('supports multi-file bulk upload queue alongside single-file UX with strict CSP and safe DOM updates', async () => {
+    const bucket = new MemoryR2Bucket();
+    const env = makeEnv(bucket);
+    const worker = createWorker({ nowSec: () => FIXED_NOW });
+
+    const res = await worker.fetch(new Request('https://submit.craigmerry.com/'), env);
+    assert.equal(res.status, 200);
+    const csp = res.headers.get('content-security-policy') ?? '';
+    assert.ok(csp.includes("default-src 'none'"));
+    assert.ok(csp.includes("connect-src 'self'"));
+    assert.ok(csp.includes("frame-ancestors 'none'"));
+    const html = await res.text();
+
+    // Multi-file input + bulk queue DOM hooks
+    assert.match(html, /<input\s+id="file-input"[^>]*\bmultiple\b/i);
+    for (const id of [
+      'id="queue-wrap"',
+      'id="queue-summary"',
+      'id="queue-list"',
+      'id="queue-add"',
+      'id="queue-clear"',
+      'id="file-add"',
+      'id="batch-result-step"',
+      'id="batch-banner"',
+      'id="batch-results"',
+      'id="batch-another"',
+    ]) {
+      assert.ok(html.includes(id), `Expected multi-file UI element ${id}`);
+    }
+
+    // Single-file UX parity hooks preserved
+    for (const id of [
+      'id="file-card"',
+      'id="file-name"',
+      'id="file-clear"',
+      'id="detected"',
+      'id="job-picker"',
+      'id="result-step"',
+      'id="t-recv"',
+      'id="t-check"',
+      'id="t-verdict"',
+    ]) {
+      assert.ok(html.includes(id), `Expected single-file parity element ${id}`);
+    }
+
+    // Inline JS exposes sequential batch upload + per-file inference + remove + live polling without innerHTML
+    const scriptMatch = /<script>([\s\S]*?)<\/script>/.exec(html);
+    assert.ok(scriptMatch?.[1]);
+    const js = scriptMatch[1]!;
+    assert.doesNotThrow(() => new Function(js));
+    assert.equal(/\binnerHTML\b/.test(js), false, 'UI script must not assign innerHTML');
+    for (const fn of [
+      'function pickFiles(',
+      'function removeQueueItem(',
+      'function renderQueue(',
+      'function uploadOne(',
+      'async function sendSingle(',
+      'async function sendBatch(',
+      'async function pollBatch(',
+      "xhr.open('POST', '/api/submit')",
+    ]) {
+      assert.ok(js.includes(fn), `Expected UI script hook: ${fn}`);
+    }
+  });
+
+  it('handles sequential bulk uploads of multiple distinct .tgz bundles via POST /api/submit', async () => {
+    const bucket = new MemoryR2Bucket();
+    const env = makeEnv(bucket);
+    const dispatchedIds: string[] = [];
+    const worker = createWorker({
+      nowSec: () => FIXED_NOW,
+      fetch: async (input, init) => {
+        const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+        if (url.includes('/actions/workflows/intake.yml/dispatches')) {
+          const parsed = JSON.parse(String(init?.body ?? '{}')) as { inputs: { number: string } };
+          dispatchedIds.push(parsed.inputs.number);
+          return new Response(null, { status: 204 });
+        }
+        throw new Error(`Unexpected fetch URL: ${url}`);
+      },
+    });
+
+    const cookie = await makeSessionCookie(env, 'bulk-donor', 77);
+    const files = [
+      { job: 'mgb2-grid-16', filename: 'mgb2-grid-16-1111111111.tgz', payload: 'run-16' },
+      { job: 'mgb2-grid-24', filename: 'mgb2-grid-24-2222222222.tgz', payload: 'run-24' },
+      { job: 'mgb2-grid-32', filename: 'mgb2-grid-32-3333333333.tgz', payload: 'run-32' },
+    ];
+
+    const results: Array<{ job: string; sha256: string }> = [];
+    for (const f of files) {
+      const fd = new FormData();
+      fd.append('file', new File([makeFakeGzip(f.payload)], f.filename, { type: 'application/gzip' }));
+      fd.append('job', f.job);
+      fd.append('donor', 'Bulk Donor');
+      fd.append('ran_in_own_account', 'true');
+      fd.append('license', 'CC-BY-4.0');
+      const res = await worker.fetch(
+        new Request('https://submit.craigmerry.com/api/submit', {
+          method: 'POST',
+          headers: { Cookie: cookie },
+          body: fd,
+        }),
+        env,
+      );
+      assert.equal(res.status, 201);
+      const body = (await res.json()) as { ok: boolean; job: string; sha256: string; dispatched: boolean };
+      assert.equal(body.ok, true);
+      assert.equal(body.job, f.job);
+      assert.equal(body.dispatched, true);
+      results.push({ job: body.job, sha256: body.sha256 });
+    }
+
+    assert.equal(dispatchedIds.length, 3);
+    assert.equal(new Set(results.map((r) => r.sha256)).size, 3);
+    for (const r of results) {
+      const st = await worker.fetch(new Request(`https://submit.craigmerry.com/api/status/${r.job}/${r.sha256}`), env);
+      assert.equal(st.status, 200);
+      const stJson = (await st.json()) as { status: string; job: string; donor: string };
+      assert.equal(stJson.status, 'queued');
+      assert.equal(stJson.job, r.job);
+      assert.equal(stJson.donor, 'Bulk Donor');
+    }
+  });
 });

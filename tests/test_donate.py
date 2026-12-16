@@ -437,8 +437,13 @@ class DonateTests(unittest.TestCase):
         # Required @param controls
         self.assertIn('job_mode = "auto-pick needed" #@param', all_code)
         self.assertIn('specific_job = "" #@param', all_code)
+        self.assertIn('max_runs = 1 #@param', all_code)
+        self.assertIn('max_credit_units = 0.5 #@param', all_code)
         self.assertIn('max_minutes_budget = 60 #@param', all_code)
         self.assertIn('auto_disconnect = True #@param', all_code)
+        self.assertIn('MAX_SESSION_CREDIT_UNITS = 5.0', all_code)
+        self.assertIn("{'cpu': 0.08, 'cpu-highmem': 0.26}", all_code)
+        self.assertIn('SETUP_OVERHEAD_MINUTES = 3.0', all_code)
         # Required behavior: live board/times, random anti-stampede, SHA-256 verification, download, link, unassign
         self.assertIn('board.json', all_code)
         self.assertIn('times.json', all_code)
@@ -468,6 +473,440 @@ class DonateTests(unittest.TestCase):
         self.assertIn(ns['JOB'], json.loads((ROOT / 'board.json').read_text())['jobs'])
         self.assertTrue((self.tmp / 'content' / 'run.py').is_file())
         self.assertTrue((self.tmp / 'content' / f"{ns['JOB']}.json").is_file())
+
+    def test_auto_donor_bulk_budget_clamp_distinct_jobs_and_sha_pins(self):
+        nb = json.loads((ROOT / 'notebooks' / 'auto-donor.ipynb').read_text())
+        code_cells = [c for c in nb['cells'] if c['cell_type'] == 'code']
+        content_dir = self.tmp / 'nb-content'
+        donor_dir = self.tmp / 'nb-donor'
+        content_dir.mkdir()
+        donor_dir.mkdir()
+
+        def patch_cell(idx):
+            src = ''.join(code_cells[idx]['source'])
+            src = src.replace("'/content/'", repr(str(content_dir) + '/'))
+            src = src.replace("'/content/donor'", repr(str(donor_dir)))
+            return src
+
+        rev = 'd' * 40
+        fake_run_py = (
+            "import json\n"
+            "from pathlib import Path\n"
+            "def main(jobfile, out):\n"
+            "    j = json.loads(Path(jobfile).read_text())\n"
+            "    out = Path(out)\n"
+            "    (out / 'work').mkdir(parents=True, exist_ok=True)\n"
+            "    p = out / f\"{j['id']}-0123456789.tgz\"\n"
+            "    p.write_bytes(b'\\x1f\\x8b\\x08fake-tgz-' + j['id'].encode())\n"
+            "    return p\n"
+        ).encode()
+        board = {
+            'schema': 'rtlab.board.v1',
+            'jobs': {
+                'job-a': {'question': 'Q A?', 'state': 'open', 'runs': []},
+                'job-b': {'question': 'Q B?', 'state': 'open', 'runs': []},
+                'job-c': {'question': 'Q C?', 'state': 'needs a second run', 'runs': []},
+            },
+        }
+        times = {
+            'schema': 'rtlab.runs-times.v1',
+            'jobs': {
+                'job-a': {'cpu': [18, 'measured'], 'cpu-highmem': [8, 'measured']},
+                'job-b': {'cpu': [18, 'measured'], 'cpu-highmem': [8, 'measured']},
+                'job-c': {'cpu': [18, 'measured'], 'cpu-highmem': [8, 'measured']},
+            },
+        }
+        pinned_base = f'https://raw.githubusercontent.com/{donate.REPO}/{rev}/'
+        responses = {
+            f'{donate.RAW_MAIN}board.json': json.dumps(board).encode(),
+            f'{donate.RAW_MAIN}times.json': json.dumps(times).encode(),
+            f'{pinned_base}run.py': fake_run_py,
+        }
+        for jid in ('job-a', 'job-b', 'job-c'):
+            jb = json.dumps({'id': jid, 'question': f'Q {jid}?'}).encode()
+            responses[f'{donate.RAW_MAIN}notebooks/{jid}.ipynb'] = _make_notebook_bytes(jid, rev, fake_run_py, jb)
+            responses[f'{pinned_base}jobs/{jid}.json'] = jb
+
+        def fake_urlopen(url, timeout=30):
+            u = url.full_url if hasattr(url, 'full_url') else str(url)
+            return io.BytesIO(responses[u])
+
+        # 1) Hard clamp > 5.0 units / > 10 runs / > 240 min; reject <= 0 fail-closed.
+        c1_over = (
+            patch_cell(0)
+            .replace('max_runs = 1 #@param', 'max_runs = 99 #@param')
+            .replace('max_credit_units = 0.5 #@param', 'max_credit_units = 25.0 #@param')
+            .replace('max_minutes_budget = 60 #@param', 'max_minutes_budget = 999 #@param')
+        )
+        ns_over = {}
+        with contextlib.redirect_stdout(io.StringIO()), mock.patch('urllib.request.urlopen', side_effect=fake_urlopen):
+            exec(compile(c1_over, 'auto-donor:cell1-clamp', 'exec'), ns_over)
+        self.assertEqual(ns_over['max_runs'], 10)
+        self.assertEqual(ns_over['max_credit_units'], 5.0)
+        self.assertEqual(ns_over['max_minutes_budget'], 240.0)
+
+        c1_zero = patch_cell(0).replace('max_credit_units = 0.5 #@param', 'max_credit_units = 0.0 #@param')
+        with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch('urllib.request.urlopen', side_effect=fake_urlopen):
+            exec(compile(c1_zero, 'auto-donor:cell1-zero', 'exec'), {})
+
+        # 2) Multi-run batch stops early when credit cap reached (after 2 distinct jobs on cpu-highmem:
+        #    each job est = (8+3)/60 * 0.26 = 0.0477 u; with cap 0.11 u and 11 min elapsed per run,
+        #    2 runs spend ~0.0953 u, leaving ~0.0147 u < 0.0477 u -> stops fail-closed before 3rd job!).
+        c1_batch = (
+            patch_cell(0)
+            .replace('max_runs = 1 #@param', 'max_runs = 4 #@param')
+            .replace('max_credit_units = 0.5 #@param', 'max_credit_units = 0.11 #@param')
+            .replace('max_minutes_budget = 60 #@param', 'max_minutes_budget = 120 #@param')
+        )
+        fake_now = [0.0]
+
+        def run_with_clock_advance(jobfile, out):
+            fake_now[0] += 11 * 60.0
+            j = json.loads(Path(jobfile).read_text())
+            out = Path(out)
+            (out / 'work').mkdir(parents=True, exist_ok=True)
+            p = out / f"{j['id']}-0123456789.tgz"
+            p.write_bytes(b'\x1f\x8b\x08fake-tgz-' + j['id'].encode())
+            return p
+
+        ns = {}
+        with contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch('os.cpu_count', return_value=8), \
+             mock.patch('time.monotonic', side_effect=lambda: fake_now[0]), \
+             mock.patch('urllib.request.urlopen', side_effect=fake_urlopen):
+            exec(compile(c1_batch, 'auto-donor:cell1-batch', 'exec'), ns)
+            self.assertEqual(ns['machine'], 'cpu-highmem')
+            self.assertAlmostEqual(ns['UNIT_RATE'], 0.26)
+            # Execute Cell 2, advancing clock per job via fake run.main after importlib.reload(run)
+            c2_src = patch_cell(1).replace(
+                "res_path = Path(run.main(str(CONTENT_DIR / f'{current_job}.json'), str(job_out)))",
+                "res_path = Path(_fake_run_main(str(CONTENT_DIR / f'{current_job}.json'), str(job_out)))",
+            )
+            ns['_fake_run_main'] = run_with_clock_advance
+            exec(compile(c2_src, 'auto-donor:cell2-batch', 'exec'), ns)
+
+        self.assertEqual(len(ns['FINISHED_RUNS']), 2)
+        self.assertEqual(len(ns['COMPLETED_JOBS']), 2)
+        self.assertEqual(ns['COMPLETED_JOBS'], {'job-a', 'job-b'})
+        self.assertIsNotNone(ns['STOP_REASON'])
+
+        # 3) Cell 4 renders per-run Save buttons for every finished run and marks _rtlab_save_link_shown = True.
+        rendered_html = []
+        downloaded = []
+        fake_colab = type(sys)('google.colab')
+        fake_files = type(sys)('google.colab.files')
+        fake_files.download = lambda p: downloaded.append(Path(p).name)
+        fake_colab.files = fake_files
+        fake_google = type(sys)('google')
+        fake_google.colab = fake_colab
+        fake_ipy_disp = type(sys)('IPython.display')
+        fake_ipy_disp.HTML = lambda s: s
+        fake_ipy_disp.display = lambda obj: rendered_html.append(str(obj))
+        fake_ipy = type(sys)('IPython')
+        fake_ipy.display = fake_ipy_disp
+
+        with contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch('time.sleep'), \
+             mock.patch.dict(sys.modules, {
+                 'google': fake_google,
+                 'google.colab': fake_colab,
+                 'google.colab.files': fake_files,
+                 'IPython': fake_ipy,
+                 'IPython.display': fake_ipy_disp,
+             }):
+            exec(compile(patch_cell(3), 'auto-donor:cell4-batch', 'exec'), ns)
+        self.assertTrue(ns['_rtlab_save_link_shown'])
+        self.assertEqual(len(downloaded), 2)
+        combined_html = '\n'.join(rendered_html)
+        for r in ns['FINISHED_RUNS']:
+            self.assertIn(f'Save {r["path"].name}', combined_html)
+            self.assertIn('data:application/gzip;base64,', combined_html)
+
+        # 4) Standard CPU runtime uses 0.08 u/hr and stops fail-closed on max_minutes_budget too.
+        c1_cpu = (
+            patch_cell(0)
+            .replace('max_runs = 1 #@param', 'max_runs = 3 #@param')
+            .replace('max_credit_units = 0.5 #@param', 'max_credit_units = 1.0 #@param')
+            .replace('max_minutes_budget = 60 #@param', 'max_minutes_budget = 30 #@param')
+        )
+        fake_cpu_now = [0.0]
+
+        def run_cpu_advance(jobfile, out):
+            fake_cpu_now[0] += 20 * 60.0
+            j = json.loads(Path(jobfile).read_text())
+            out = Path(out)
+            (out / 'work').mkdir(parents=True, exist_ok=True)
+            p = out / f"{j['id']}-fedcba9876.tgz"
+            p.write_bytes(b'\x1f\x8b\x08fake-cpu-' + j['id'].encode())
+            return p
+
+        ns_cpu = {}
+        orig_read_text = Path.read_text
+
+        def fake_read_text(self_p, *a, **k):
+            if str(self_p) == '/proc/meminfo':
+                return 'MemTotal:       12582912 kB\n'
+            return orig_read_text(self_p, *a, **k)
+
+        with contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch('os.cpu_count', return_value=2), \
+             mock.patch.object(Path, 'read_text', fake_read_text), \
+             mock.patch('time.monotonic', side_effect=lambda: fake_cpu_now[0]), \
+             mock.patch('urllib.request.urlopen', side_effect=fake_urlopen):
+            exec(compile(c1_cpu, 'auto-donor:cell1-cpu', 'exec'), ns_cpu)
+            self.assertEqual(ns_cpu['machine'], 'cpu')
+            self.assertAlmostEqual(ns_cpu['UNIT_RATE'], 0.08)
+            self.assertAlmostEqual(ns_cpu['est_run_minutes']('job-a'), 21.0)
+            self.assertAlmostEqual(ns_cpu['est_run_units']('job-a'), (21.0 / 60.0) * 0.08)
+            c2_cpu = patch_cell(1).replace(
+                "res_path = Path(run.main(str(CONTENT_DIR / f'{current_job}.json'), str(job_out)))",
+                "res_path = Path(_fake_run_main(str(CONTENT_DIR / f'{current_job}.json'), str(job_out)))",
+            )
+            ns_cpu['_fake_run_main'] = run_cpu_advance
+            exec(compile(c2_cpu, 'auto-donor:cell2-cpu', 'exec'), ns_cpu)
+        # 20 min elapsed leaves 10 min < 21 min needed for 2nd job -> stops fail-closed after 1 run.
+        self.assertEqual(len(ns_cpu['FINISHED_RUNS']), 1)
+        self.assertIsNotNone(ns_cpu['STOP_REASON'])
+
+        # 5) Tampered SHA-256 on job #2 fails closed before running it!
+        responses[f'{pinned_base}jobs/job-b.json'] = b'{"id":"job-b","question":"TAMPERED"}'
+        with self.assertRaises(AssertionError), contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch('urllib.request.urlopen', side_effect=fake_urlopen):
+            ns['fetch_and_verify_job']('job-b')
+
+    # ---- Bounded batch mode (--max-runs, --budget-units) ---------------------
+    def test_batch_limits_validation_and_fail_closed_clamps(self):
+        pol = donate._policy()
+        self.assertEqual(donate.normalize_batch_limits(1, None, policy=pol), (1, None))
+        self.assertEqual(donate.normalize_batch_limits(4, 0.5, policy=pol), (4, 0.5))
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(donate.normalize_batch_limits(99, 5.0, policy=pol), (donate.MAX_BATCH_RUNS, 2.0))
+        for bad_runs in (0, -1, True, '3'):
+            with self.assertRaises(ValueError):
+                donate.normalize_batch_limits(bad_runs, 0.5, policy=pol)
+        for bad_budget in (0, -0.5, float('nan'), float('inf'), True, 'bad'):
+            with self.assertRaises(ValueError):
+                donate.normalize_batch_limits(2, bad_budget, policy=pol)
+
+    def test_batch_local_runs_distinct_jobs_without_repeating(self):
+        out_dir = self.tmp / 'batch-local-out'
+        real_tgz = ROOT / 'tests' / 'real.tgz'
+        board = {
+            'schema': 'rtlab.board.v1',
+            'jobs': {
+                'mgb2-grid-16': {'state': 'open', 'runs': []},
+                'mgb2-grid-24': {'state': 'open', 'runs': []},
+                'mgb2-grid-32': {'state': 'needs a second run', 'runs': []},
+                'mgb2-grid-40': {'state': 'needs a second run', 'runs': []},
+            },
+        }
+        ran_jobs = []
+
+        def fake_run_local(job, out_dir=None):
+            ran_jobs.append(job)
+            dest_dir = Path(out_dir) if out_dir else (donate.HOME / 'local' / job)
+            dest_dir.mkdir(parents=True, exist_ok=True)
+            dest = dest_dir / f'{job}-batchtest{len(ran_jobs)}.tgz'
+            shutil.copy2(real_tgz, dest)
+            return dest
+
+        with contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch.object(donate, '_http_get', side_effect=urllib.error.URLError('offline')), \
+             mock.patch.object(donate, '_already_ran', side_effect=lambda b: {d['job'] for d in donate.donated()}), \
+             mock.patch.object(donate, 'run_local', side_effect=fake_run_local), \
+             mock.patch.object(donate, 'check_bundle', return_value={'verdict': 'unconfirmed'}):
+            recs = donate.auto_batch(
+                max_runs=3, budget_units=0.5, local=True, submit=False,
+                out_dir=out_dir, board=board, rng=random.Random(7),
+            )
+
+        self.assertEqual(len(recs), 3)
+        self.assertEqual(len(set(ran_jobs)), 3)
+        # First two must come from 'open' jobs before falling back to 'needs a second run'.
+        self.assertEqual(set(ran_jobs[:2]), {'mgb2-grid-16', 'mgb2-grid-24'})
+        self.assertIn(ran_jobs[2], {'mgb2-grid-32', 'mgb2-grid-40'})
+        self.assertEqual(len(donate.donated()), 3)
+
+    def test_batch_colab_budget_units_filters_jobs_and_stops_early(self):
+        donate.save_config({'machine': 'cpu', 'monthly_units': 20.0, 'name': 'Ada', 'floor': 15.0})
+        times = json.loads((ROOT / 'times.json').read_text())
+        board = {
+            'schema': 'rtlab.board.v1',
+            'jobs': {
+                # Worst-case CPU reservations:
+                # mgb2-grid-16: 0.200 u, mgb2-grid-24: 0.258 u, mgb2-grid-32: 0.300 u,
+                # mgb2-grid-48: 0.542 u (> 0.50!), li2bh6-0gpa-q2: 0.675 u (> 0.50!)
+                'mgb2-grid-16': {'state': 'needs a second run', 'runs': []},
+                'mgb2-grid-24': {'state': 'needs a second run', 'runs': []},
+                'mgb2-grid-32': {'state': 'needs a second run', 'runs': []},
+                'mgb2-grid-48': {'state': 'needs a second run', 'runs': []},
+                'li2bh6-0gpa-q2': {'state': 'needs a second run', 'runs': []},
+            },
+        }
+        lab = C.Lab(donate.HOME, policy=donate._policy())
+        seen_jobs = []
+        real_tgz = ROOT / 'tests' / 'real.tgz'
+
+        def fake_run_on_colab(job, floor, machine='cpu', budget=None, times=None,
+                              invocation_budget=None, invocation_spent=0.0):
+            self.assertGreaterEqual(floor, 10.0)
+            self.assertEqual(machine, 'cpu')
+            self.assertAlmostEqual(invocation_budget, 0.50)
+            seen_jobs.append(job)
+            # Log actual spend of 0.16 u per job:
+            # After 1 run: 0.34 u left (fits 16/24/32); after 2 runs: 0.18 u left (< 0.200 smallest remaining) -> early stop!
+            lab.log('closed', run=f'd0101-0{len(seen_jobs)}-000000', job=f'd0101-0{len(seen_jobs)}',
+                    outcome='done', units=0.16)
+            dest = self.tmp / f'{job}-colab{len(seen_jobs)}.tgz'
+            shutil.copy2(real_tgz, dest)
+            return dest
+
+        with contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch.object(donate, '_already_ran', side_effect=lambda b: {d['job'] for d in donate.donated()}), \
+             mock.patch.object(donate, 'run_on_colab', side_effect=fake_run_on_colab), \
+             mock.patch.object(donate, 'check_bundle', return_value={'verdict': 'unconfirmed'}):
+            recs = donate.auto_batch(
+                max_runs=4, budget_units=0.50, machine='cpu', floor=15.0,
+                submit=False, local=False, monthly_budget=20.0,
+                board=board, times=times, rng=random.Random(3),
+            )
+
+        self.assertEqual(len(recs), 2)
+        self.assertEqual(len(set(seen_jobs)), 2)
+        # Never picked jobs whose worst-case reservation > 0.50 u
+        self.assertTrue(set(seen_jobs).issubset({'mgb2-grid-16', 'mgb2-grid-24', 'mgb2-grid-32'}))
+
+    def test_batch_flags_cannot_bypass_floor_daily_monthly_per_job_or_gpu_guards(self):
+        times = json.loads((ROOT / 'times.json').read_text())
+        board = {
+            'schema': 'rtlab.board.v1',
+            'jobs': {
+                'mgb2-grid-16': {'state': 'open', 'runs': []},
+                'li2bh6-0gpa-q2': {'state': 'open', 'runs': []},
+            },
+        }
+        donate.save_config({'machine': 'cpu', 'monthly_units': 30.0, 'name': '', 'floor': 10.0})
+
+        # 1) GPU refused both via CLI auto and direct run_on_colab
+        with self.assertRaises(SystemExit), mock.patch('shutil.which', return_value='/usr/bin/colab'):
+            donate.main(['auto', '--max-runs', '2', '--budget-units', '0.5', '--machine', 'A100'])
+        with self.assertRaises(C.Refused):
+            donate.run_on_colab('mgb2-grid-16', floor=10, machine='T4', budget=10.0, times=times)
+
+        # 2) --floor < 10 cannot drop policy floor below 10
+        captured_floor = []
+
+        def spy_colab(job, floor, machine='cpu', budget=None, times=None,
+                      invocation_budget=None, invocation_spent=0.0):
+            captured_floor.append(floor)
+            raise C.Refused('stop after checking floor')
+
+        with self.assertRaises(SystemExit), contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch.object(donate, '_already_ran', return_value=set()), \
+             mock.patch.object(donate, 'run_on_colab', side_effect=spy_colab):
+            donate.auto_batch(
+                max_runs=2, budget_units=0.5, machine='cpu', floor=2.0,
+                submit=False, local=False, monthly_budget=30.0, board=board, times=times,
+            )
+        self.assertEqual(captured_floor, [10.0])
+
+        # 3) --budget-units 5.0 CANNOT bypass 2.0/day guard when 1.90 units already spent in last 24h
+        lab = C.Lab(donate.HOME, policy=donate._policy())
+        lab.log('closed', run='d0101-01-000000', job='d0101-01', outcome='done', units=1.90)
+        with mock.patch.object(C.Lab, 'submit') as submit_mock:
+            with self.assertRaises(C.Refused) as ctx:
+                donate.run_on_colab(
+                    'mgb2-grid-16', floor=10, machine='cpu', budget=30.0,
+                    times=times, invocation_budget=5.0, invocation_spent=0.0,
+                )
+            self.assertIn('daily cap', str(ctx.exception))
+            submit_mock.assert_not_called()
+
+        with self.assertRaises(SystemExit) as ctx_batch, contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch.object(donate, '_already_ran', return_value=set()), \
+             mock.patch.object(C.Lab, 'submit') as submit_mock:
+            donate.auto_batch(
+                max_runs=4, budget_units=5.0, machine='cpu', floor=10.0,
+                submit=False, local=False, monthly_budget=30.0, board=board, times=times,
+            )
+        self.assertIn('refused:', str(ctx_batch.exception))
+        submit_mock.assert_not_called()
+
+        # 4) --budget-units CANNOT bypass monthly cap (monthly=0.15 < 0.200 smallest job)
+        donate.HOME = self.tmp / 'donor-home-monthly'
+        donate.save_config({'machine': 'cpu', 'monthly_units': 0.15, 'name': '', 'floor': 10.0})
+        with self.assertRaises(SystemExit) as ctx_m, contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch.object(donate, '_already_ran', return_value=set()), \
+             mock.patch.object(C.Lab, 'submit') as submit_mock:
+            donate.auto_batch(
+                max_runs=4, budget_units=1.5, machine='cpu', floor=10.0,
+                submit=False, local=False, monthly_budget=0.15, board=board, times=times,
+            )
+        self.assertIn('refused:', str(ctx_m.exception))
+        submit_mock.assert_not_called()
+
+        # 5) --budget-units CANNOT bypass 1.0 unit/job cap (e.g. a 200-min cpu-highmem job reserves > 1.0 u)
+        huge_times = {'jobs': {'huge-job': {'cpu-highmem': [120, 'estimate']}}}
+        with mock.patch.object(C.Lab, 'submit') as submit_mock:
+            with self.assertRaises(C.Refused) as ctx_j:
+                donate.run_on_colab(
+                    'huge-job', floor=10, machine='cpu-highmem', budget=30.0,
+                    times=huge_times, invocation_budget=2.0, invocation_spent=0.0,
+                )
+            self.assertIn('per-job cap', str(ctx_j.exception))
+            submit_mock.assert_not_called()
+
+        # 6) --budget-units itself refuses before submit when invocation_spent + worst > invocation_budget
+        with mock.patch.object(C.Lab, 'submit') as submit_mock:
+            with self.assertRaises(C.Refused) as ctx_inv:
+                donate.run_on_colab(
+                    'mgb2-grid-16', floor=10, machine='cpu', budget=30.0,
+                    times=times, invocation_budget=0.30, invocation_spent=0.15,
+                )
+            self.assertIn('--budget-units cap', str(ctx_inv.exception))
+            submit_mock.assert_not_called()
+
+    def test_batch_cli_auto_max_runs_local_end_to_end(self):
+        out_dir = self.tmp / 'cli-batch-out'
+        real_tgz = ROOT / 'tests' / 'real.tgz'
+        ran = []
+
+        def fake_run_local(job, out_dir=None):
+            ran.append(job)
+            d = Path(out_dir)
+            d.mkdir(parents=True, exist_ok=True)
+            p = d / f'{job}-cli{len(ran)}.tgz'
+            shutil.copy2(real_tgz, p)
+            return p
+
+        with contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch.object(donate, '_http_get', side_effect=urllib.error.URLError('offline')), \
+             mock.patch.object(donate, '_already_ran', side_effect=lambda b: {d['job'] for d in donate.donated()}), \
+             mock.patch.object(donate, 'run_local', side_effect=fake_run_local), \
+             mock.patch.object(donate, 'check_bundle', return_value={'verdict': 'unconfirmed'}):
+            recs = donate.main(['auto', '--local', '--max-runs', '2', '--budget-units', '0.5', '--out', str(out_dir)])
+        self.assertEqual(len(recs), 2)
+        self.assertEqual(len(set(ran)), 2)
+
+    def test_batch_refuses_to_repeat_job_even_if_next_job_returns_duplicate(self):
+        real_tgz = ROOT / 'tests' / 'real.tgz'
+        ran = []
+
+        def fake_run_local(job, out_dir=None):
+            ran.append(job)
+            p = self.tmp / f'{job}-dup{len(ran)}.tgz'
+            shutil.copy2(real_tgz, p)
+            return p
+
+        with contextlib.redirect_stdout(io.StringIO()), \
+             mock.patch.object(donate, '_http_get', side_effect=urllib.error.URLError('offline')), \
+             mock.patch.object(donate, 'next_job', return_value='mgb2-grid-16'), \
+             mock.patch.object(donate, 'run_local', side_effect=fake_run_local), \
+             mock.patch.object(donate, 'check_bundle', return_value={'verdict': 'unconfirmed'}):
+            recs = donate.auto_batch(max_runs=4, local=True, submit=False)
+        self.assertEqual(len(recs), 1)
+        self.assertEqual(ran, ['mgb2-grid-16'])
 
     def test_docs_list_all_jobs_three_paths_and_tolerances(self):
         readme = (ROOT / 'README.md').read_text()

@@ -11,6 +11,8 @@
     donate.py wizard                  guided interactive setup (monthly cap, floor, machine, timer)
     donate.py setup --monthly-units 40 --machine cpu-highmem --name "Ada"
     donate.py auto                    donate one needed run if this month's budget allows (submits it)
+    donate.py auto --max-runs 4 --budget-units 0.5 [--local] [--submit]
+                                      donate a bounded batch of distinct needed jobs under a credit cap
     donate.py auto --local [--submit] pick a needed job and run it on your own CPU (no Colab needed)
     donate.py timer                   install daily `auto` + 30-min watchdog (systemd / launchd / cron)
     donate.py status [--json]         preferences, spending, estimated runs left, open board jobs
@@ -31,7 +33,7 @@ State and cached pins live in ~/.rtlab-donor (or $RTLAB_HOME).
 """
 import argparse, hashlib, json, math, os, plistlib, random, re, shutil, subprocess, sys, tempfile, time
 import urllib.error, urllib.request
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -48,6 +50,7 @@ MIN_MINUTES = 30
 MAX_MINUTES = 240
 DEFAULT_MINUTES = 90
 TIMEOUT_FACTOR = 2.0
+MAX_BATCH_RUNS = 10
 JOB_RE = re.compile(r'^[a-z0-9-]{3,40}$')
 
 HOME = Path(os.environ.get('RTLAB_HOME') or (Path.home() / '.rtlab-donor'))
@@ -259,6 +262,47 @@ def job_minutes(job, machine='cpu', times=None):
     return max(MIN_MINUTES, min(MAX_MINUTES, math.ceil(round(TIMEOUT_FACTOR * est, 9))))
 
 
+def job_reservation_units(job, machine='cpu', times=None, policy=None):
+    """Fail-closed worst-case Colab reservation for one job (matches coordinator.Lab.reservation)."""
+    if machine not in MACHINES:
+        raise C.Refused(
+            f'{machine}: choose cpu or cpu-highmem. These jobs use a CPU-only build of Quantum ESPRESSO, '
+            'so a GPU would cost more and do nothing.'
+        )
+    pol = policy or _policy()
+    max_min = job_minutes(job, machine=machine, times=times)
+    ceiling = pol['ceiling_units_per_hour'][machine]
+    return ceiling * (max_min + pol['teardown_grace_min']) / 60
+
+
+def normalize_batch_limits(max_runs=1, budget_units=None, policy=None):
+    """Validate and fail-closed clamp --max-runs and --budget-units against hard safety policy."""
+    pol = policy or _policy()
+    if isinstance(max_runs, bool) or not isinstance(max_runs, int) or max_runs < 1:
+        raise ValueError('--max-runs must be a positive integer (>= 1)')
+    capped_runs = min(max_runs, MAX_BATCH_RUNS)
+    if max_runs > MAX_BATCH_RUNS:
+        print(f'note: --max-runs {max_runs} capped to hard limit of {MAX_BATCH_RUNS} per invocation', flush=True)
+
+    capped_budget = None
+    if budget_units is not None:
+        if isinstance(budget_units, bool) or not isinstance(budget_units, (int, float)):
+            raise ValueError('--budget-units must be a positive finite number')
+        budget_val = float(budget_units)
+        if not math.isfinite(budget_val) or budget_val <= 0:
+            raise ValueError('--budget-units must be a positive finite number')
+        daily_cap = float(pol['max_units_per_day'])
+        if budget_val > daily_cap:
+            print(
+                f'note: --budget-units {budget_val:.2f} capped to hard daily policy limit of {daily_cap:.2f} units',
+                flush=True,
+            )
+            capped_budget = daily_cap
+        else:
+            capped_budget = budget_val
+    return capped_runs, capped_budget
+
+
 def free_name(lab):
     day = time.strftime('d%m%d')
     taken = set(p.name for p in (lab.home / 'jobs').glob(day + '-*'))
@@ -281,20 +325,48 @@ def check_bundle(bundle, job):
     return judge.check(bundle)
 
 
-def run_on_colab(job, floor, machine='cpu', budget=None, times=None):
+def run_on_colab(job, floor, machine='cpu', budget=None, times=None, invocation_budget=None, invocation_spent=0.0):
+    if machine not in MACHINES:
+        raise C.Refused(
+            f'{machine}: choose cpu or cpu-highmem. These jobs use a CPU-only build of Quantum ESPRESSO, '
+            'so a GPU would cost more and do nothing.'
+        )
+    if isinstance(floor, bool) or not math.isfinite(float(floor)):
+        raise C.Refused('invalid --floor value')
     home = HOME
     (home / 'jobs').mkdir(parents=True, exist_ok=True)
     policy = _policy()
-    policy['floor_units'] = max(policy['floor_units'], floor)
+    policy['floor_units'] = max(policy['floor_units'], float(floor))
     lab = C.Lab(home, policy=policy)
     max_min = job_minutes(job, machine=machine, times=times)
+    worst = lab.reservation({'machine': machine, 'max_minutes': max_min})
+    if worst > policy['max_units_per_job']:
+        raise C.Refused(
+            f'worst case {worst:.2f} units is over the {policy["max_units_per_job"]} per-job cap'
+        )
     if budget is not None:
+        if isinstance(budget, bool) or not math.isfinite(float(budget)) or float(budget) <= 0:
+            raise C.Refused('invalid monthly budget')
         spent = lab.spent_since(month_start())
-        worst = lab.reservation({'machine': machine, 'max_minutes': max_min})
         if spent + worst > budget:
             raise C.Refused(
                 f'this month {spent:.2f} units are spent; one more run could take {worst:.2f}, over the {budget} you set'
             )
+    if invocation_budget is not None:
+        if isinstance(invocation_budget, bool) or not math.isfinite(float(invocation_budget)) or float(invocation_budget) <= 0:
+            raise C.Refused('invalid --budget-units cap')
+        eff_inv = min(float(invocation_budget), float(policy['max_units_per_day']))
+        if invocation_spent + worst > eff_inv + 1e-9:
+            raise C.Refused(
+                f'this batch has spent {invocation_spent:.2f} units; one more run could take {worst:.2f}, '
+                f'over the {eff_inv:.2f} --budget-units cap'
+            )
+    spent_today = lab.spent_since(lab.clock() - timedelta(hours=24))
+    if spent_today + worst > policy['max_units_per_day'] + 1e-9:
+        raise C.Refused(
+            f'in the last 24h {spent_today:.2f} units are spent; one more run could take {worst:.2f}, '
+            f'over the {policy["max_units_per_day"]} daily cap'
+        )
     _, pins = fetch_notebook(job)
     _, job_data, pins = fetch_job(job, pins=pins)
     name = free_name(lab)
@@ -439,11 +511,11 @@ def _already_ran(board):
     return mine
 
 
-def needed_jobs(board=None):
+def needed_jobs(board=None, exclude=None):
     """Return (open_jobs, second_run_jobs) sorted lists of valid jobs this donor has not already run."""
     if board is None:
         board = fetch_board()
-    mine = _already_ran(board)
+    mine = _already_ran(board) | set(exclude or ())
     open_jobs = sorted(
         j for j, v in board.get('jobs', {}).items()
         if v.get('state') == 'open' and j not in mine and JOB_RE.match(j)
@@ -455,21 +527,42 @@ def needed_jobs(board=None):
     return open_jobs, second_jobs
 
 
-def next_job(board=None, rng=None):
-    """Pick a needed job (open first, then needs a second run), randomized across top-priority jobs to avoid stampedes."""
-    open_jobs, second_jobs = needed_jobs(board=board)
-    pool = open_jobs or second_jobs
+def next_job(board=None, rng=None, exclude=None, max_units=None, machine=None, times=None, policy=None):
+    """Pick a needed job (open first, then needs a second run), randomized across top-priority jobs to avoid stampedes.
+
+    When max_units and machine are provided, restricts selection to jobs whose worst-case reservation fits max_units.
+    """
+    open_jobs, second_jobs = needed_jobs(board=board, exclude=exclude)
+    if max_units is not None and machine is not None:
+        if isinstance(max_units, bool) or not math.isfinite(float(max_units)) or float(max_units) <= 0:
+            return None
+        pol = policy or _policy()
+        t = times if times is not None else fetch_times()
+        cap = min(float(max_units), float(pol['max_units_per_job']))
+        fits = lambda jobs: [
+            j for j in jobs
+            if job_reservation_units(j, machine=machine, times=t, policy=pol) <= cap + 1e-9
+        ]
+        pool = fits(open_jobs) or fits(second_jobs)
+    else:
+        pool = open_jobs or second_jobs
     if not pool:
         return None
     return (rng or random).choice(pool)
 
 
-def donate(job, machine, floor, name, submit, budget=None, local=False, out_dir=None):
+def donate(job, machine, floor, name, submit, budget=None, local=False, out_dir=None,
+           invocation_budget=None, invocation_spent=0.0, times=None):
+    if not local:
+        check_machine(machine)
     try:
         if local:
             bundle = run_local(job, out_dir=out_dir)
         else:
-            bundle = run_on_colab(job, floor, machine, budget)
+            bundle = run_on_colab(
+                job, floor, machine, budget, times=times,
+                invocation_budget=invocation_budget, invocation_spent=invocation_spent,
+            )
     except (C.Refused, RuntimeError, ValueError) as e:
         sys.exit(f'refused: {e}')
     v = check_bundle(bundle, job)
@@ -493,6 +586,156 @@ def donate(job, machine, floor, name, submit, budget=None, local=False, out_dir=
     HOME.mkdir(parents=True, exist_ok=True)
     _donated_path().write_text(json.dumps(donated() + [rec], indent=1) + '\n')
     return rec
+
+
+def _ledger_batch_spent(lab, start_row_idx):
+    rows = lab.rows()
+    closed_units = sum(r['units'] for r in rows[start_row_idx:] if r.get('event') == 'closed')
+    open_reserved = sum(r['reserved'] for r in lab.open_runs().values())
+    return closed_units + open_reserved
+
+
+def auto_batch(
+    max_runs=1,
+    budget_units=None,
+    machine=None,
+    floor=None,
+    name=None,
+    submit=True,
+    local=False,
+    out_dir=None,
+    monthly_budget=None,
+    board=None,
+    times=None,
+    rng=None,
+):
+    """Run a bounded batch of distinct needed jobs under fail-closed run-count and credit-unit caps."""
+    pol = _policy()
+    try:
+        capped_runs, capped_budget = normalize_batch_limits(max_runs=max_runs, budget_units=budget_units, policy=pol)
+    except ValueError as e:
+        sys.exit(str(e))
+
+    c = config()
+    chosen_machine = machine if machine is not None else c['machine']
+    raw_floor = c['floor'] if floor is None else floor
+    if isinstance(raw_floor, bool) or not math.isfinite(float(raw_floor)):
+        sys.exit('--floor must be a finite number (>= 10)')
+    chosen_floor = max(float(pol['floor_units']), float(raw_floor))
+    chosen_name = c['name'] if name is None else name
+    if chosen_name:
+        import intake
+        try:
+            intake.board_name(chosen_name)
+        except ValueError as e:
+            sys.exit(str(e))
+
+    if not local:
+        check_machine(chosen_machine)
+        monthly = float(c['monthly_units'] if monthly_budget is None else monthly_budget)
+        if not math.isfinite(monthly) or monthly <= 0:
+            sys.exit('set a monthly budget first: donate.py wizard  (or donate.py setup --monthly-units N)')
+        lab = C.Lab(HOME, policy={**pol, 'floor_units': chosen_floor})
+        start_row_idx = len(lab.rows())
+        eff_batch_cap = capped_budget if capped_budget is not None else float(pol['max_units_per_day'])
+        t = times if times is not None else fetch_times()
+    else:
+        if capped_budget is not None:
+            print('note: --local uses your own CPU (0 Colab compute units); --budget-units only limits Colab spend.', flush=True)
+        monthly = None
+        lab = None
+        start_row_idx = 0
+        eff_batch_cap = None
+        t = times
+
+    completed = set()
+    results = []
+
+    for idx in range(capped_runs):
+        live_board = board if board is not None else fetch_board()
+        if not local:
+            spent_month = lab.spent_since(month_start())
+            spent_today = lab.spent_since(lab.clock() - timedelta(hours=24))
+            inv_spent = _ledger_batch_spent(lab, start_row_idx)
+            rem_month = monthly - spent_month
+            rem_day = float(pol['max_units_per_day']) - spent_today
+            rem_batch = eff_batch_cap - inv_spent
+            max_next = min(rem_month, rem_day, rem_batch, float(pol['max_units_per_job']))
+            if max_next <= 0:
+                reason = (
+                    f'credit cap reached (batch {inv_spent:.2f}/{eff_batch_cap:.2f}, '
+                    f'day {spent_today:.2f}/{pol["max_units_per_day"]}, '
+                    f'month {spent_month:.2f}/{monthly:.2f} units)'
+                )
+                if not results:
+                    sys.exit(f'refused: {reason}')
+                print(f'batch stopped after {len(results)} run(s): {reason}', flush=True)
+                break
+            job = next_job(
+                board=live_board, rng=rng, exclude=completed,
+                max_units=max_next, machine=chosen_machine, times=t, policy=pol,
+            )
+        else:
+            inv_spent = 0.0
+            if capped_runs == 1 and board is None and rng is None:
+                job = next_job()
+            else:
+                job = next_job(board=live_board, rng=rng, exclude=completed)
+
+        if job is not None and job in completed:
+            print(f'batch stopped after {len(results)} run(s): refusing to repeat {job}', flush=True)
+            break
+
+        if not job:
+            if not local:
+                rem_open, rem_second = needed_jobs(board=live_board, exclude=completed)
+                if rem_open or rem_second:
+                    reason = (
+                        f'no remaining needed job fits remaining credit cap '
+                        f'({max_next:.3f} units left on {chosen_machine})'
+                    )
+                    if not results:
+                        sys.exit(f'refused: {reason}')
+                    print(f'batch stopped after {len(results)} run(s): {reason}', flush=True)
+                    break
+            if not results:
+                print('nothing to do: every open job already has your run')
+            else:
+                print(f'batch complete after {len(results)} run(s): no more needed jobs remain', flush=True)
+            break
+
+        if capped_runs > 1:
+            print(f'\n=== Batch run {idx + 1}/{capped_runs}: {job} ===', flush=True)
+
+        rec = donate(
+            job, chosen_machine, chosen_floor, chosen_name,
+            submit=submit,
+            budget=monthly,
+            local=local,
+            out_dir=out_dir,
+            invocation_budget=eff_batch_cap,
+            invocation_spent=inv_spent,
+            times=t,
+        )
+        completed.add(job)
+        results.append(rec)
+
+    if capped_runs > 1 and results:
+        if not local:
+            final_inv = _ledger_batch_spent(lab, start_row_idx)
+            print(
+                f'\nBatch summary: {len(results)}/{capped_runs} distinct run(s) completed '
+                f'({final_inv:.3f}/{eff_batch_cap:.2f} batch units used on {chosen_machine}): '
+                + ', '.join(r['job'] for r in results),
+                flush=True,
+            )
+        else:
+            print(
+                f'\nBatch summary: {len(results)}/{capped_runs} distinct local run(s) completed: '
+                + ', '.join(r['job'] for r in results),
+                flush=True,
+            )
+    return results
 
 
 def _script_paths():
@@ -834,19 +1077,31 @@ def command(cmd, rest):
         p.add_argument('--submit', action='store_true', help='open a pull request with the result file')
         p.add_argument('--no-submit', action='store_true', help='keep the result file locally without opening a PR')
         p.add_argument('--name', default=c['name'], help='name for the board (empty: anonymous)')
+        p.add_argument('--machine', default=c['machine'], help='cpu or cpu-highmem (default from setup)')
+        p.add_argument('--floor', type=float, default=c['floor'], help='never let the balance go below this many units (at least 10)')
+        p.add_argument('--max-runs', type=int, default=1,
+                       help=f'maximum distinct needed jobs to run in this batch (1..{MAX_BATCH_RUNS}, default 1)')
+        p.add_argument('--budget-units', type=float, default=None,
+                       help='fail-closed Colab compute-unit cap for this invocation (still obeys floor/job/day/month guards)')
         a = p.parse_args(rest)
         if not a.local:
+            check_machine(a.machine)
             if not c['monthly_units']:
                 sys.exit('set a monthly budget first: donate.py wizard  (or donate.py setup --monthly-units N)')
             if shutil.which('colab') is None:
                 sys.exit('install the Colab CLI first: pip install google-colab-cli, then run `colab usage` once to sign in')
-        job = next_job()
-        if not job:
-            print('nothing to do: every open job already has your run')
-            return
         do_submit = a.submit if a.local else (not a.no_submit)
-        donate(job, c['machine'], c['floor'], a.name, submit=do_submit,
-               budget=None if a.local else c['monthly_units'], local=a.local, out_dir=a.out)
+        return auto_batch(
+            max_runs=a.max_runs,
+            budget_units=a.budget_units,
+            machine=a.machine,
+            floor=a.floor,
+            name=a.name,
+            submit=do_submit,
+            local=a.local,
+            out_dir=a.out,
+            monthly_budget=None if a.local else c['monthly_units'],
+        )
     elif cmd == 'timer':
         p.parse_args(rest)
         install_timer()

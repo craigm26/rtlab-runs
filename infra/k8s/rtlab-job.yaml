@@ -1,0 +1,116 @@
+# RT Lab Kubernetes Indexed Job template for institutional / cloud CPU clusters.
+#
+# Uses Kubernetes `completionMode: Indexed` so each pod receives a unique,
+# non-overlapping `JOB_COMPLETION_INDEX` (0 .. completions-1) and runs
+# `infra/batch_runner.py` with SHA-256 verification and local `judge.py` checks.
+#
+# IMPORTANT IMAGE NOTE:
+#   Build an image containing `infra/` on top of the repository root Dockerfile
+#   (e.g., `COPY infra/ /app/infra/` in your institutional image or build from a
+#   release image tagged with digest) and replace the image reference below.
+#   Never allocate GPUs: RT Lab runs a CPU-only Quantum ESPRESSO 7.4 build.
+#
+# Two-Independent-Institutions Rule:
+#   Every pod in this Job shares ONE institutional `RTLAB_DONOR_ORG` and counts as
+#   ONE independent institution (never self-confirming). Set `RTLAB_DONOR` and
+#   `RTLAB_DONOR_ORG` before applying.
+#
+# Optional frozen shard plan (recommended for large clusters):
+#   kubectl create configmap rtlab-shard-plan --from-file=shard_plan.json=out/shard_plan.json
+#   and mount it read-only at /plan/shard_plan.json with `--manifest=/plan/shard_plan.json`.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: rtlab-donor-batch
+  labels:
+    app.kubernetes.io/name: rtlab-runner
+    app.kubernetes.io/component: batch-worker
+    app.kubernetes.io/part-of: rtlab-runs
+spec:
+  completionMode: Indexed
+  completions: 6
+  parallelism: 3
+  backoffLimit: 2
+  ttlSecondsAfterFinished: 86400
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: rtlab-runner
+        app.kubernetes.io/component: batch-worker
+    spec:
+      restartPolicy: Never
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rtlab-worker
+          # Replace with your pinned institutional build (Dockerfile + COPY infra/ /app/infra/).
+          image: ghcr.io/craigm26/rtlab-runner:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - python3
+            - /app/infra/batch_runner.py
+          args:
+            - --repo-root=/app
+            - --shard-index=$(JOB_COMPLETION_INDEX)
+            - --shard-total=$(RTLAB_SHARD_TOTAL)
+            - --np=$(NP)
+            - --donor=$(RTLAB_DONOR)
+            - --donor-org=$(RTLAB_DONOR_ORG)
+            - --scratch=/scratch
+            - --out=/out
+          env:
+            - name: JOB_COMPLETION_INDEX
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.annotations['batch.kubernetes.io/job-completion-index']
+            - name: RTLAB_SHARD_TOTAL
+              value: "6"
+            - name: NP
+              value: "4"
+            - name: OMP_NUM_THREADS
+              value: "1"
+            - name: OPENBLAS_NUM_THREADS
+              value: "1"
+            - name: MKL_NUM_THREADS
+              value: "1"
+            - name: RTLAB_MM
+              value: "/opt/rtlab-mm"
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            # Replace with your institution's plain-text board name (<=40 chars, no links or @)
+            - name: RTLAB_DONOR
+              value: "Partner Cloud Cluster"
+            # Replace with your lowercase institutional slug (e.g. univ-example-hpc)
+            - name: RTLAB_DONOR_ORG
+              value: "partner-cloud-cluster"
+          resources:
+            requests:
+              cpu: "4"
+              memory: "8Gi"
+              ephemeral-storage: "8Gi"
+            limits:
+              cpu: "4"
+              memory: "16Gi"
+              ephemeral-storage: "16Gi"
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+          volumeMounts:
+            - name: rtlab-out
+              mountPath: /out
+            - name: scratch
+              mountPath: /scratch
+      volumes:
+        - name: rtlab-out
+          persistentVolumeClaim:
+            claimName: rtlab-bundles-pvc
+        - name: scratch
+          emptyDir:
+            sizeLimit: 8Gi
