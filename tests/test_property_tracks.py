@@ -444,6 +444,26 @@ class PropertyAndTracksTests(unittest.TestCase):
                 self.assertIn("calculation='nscf'", built['nscf.in'])
                 self.assertIn("fildos='dos.dat'", built['dos.in'])
 
+        # High-pressure H3S 200 GPa positive-control crystal dry-run compiles cleanly through run.py
+        import run as run_elph
+        h3s_spec = json.loads((ROOT / 'dryruns' / 'h3s-200gpa-dryrun.json').read_text(encoding='utf-8'))
+        self.assertTrue(h3s_spec.get('published') and h3s_spec.get('dry_run'))
+        self.assertEqual(h3s_spec.get('track'), 'superconductors')
+        self.assertEqual(h3s_spec.get('recipe'), 'crystal')
+        self.assertEqual(h3s_spec.get('pressure_gpa'), 200)
+        for upf_name, sha in h3s_spec['upf'].items():
+            self.assertRegex(sha, r'^[0-9a-f]{64}$', f'invalid sha256 for {upf_name}')
+        h3s_inputs = run_elph.inputs(h3s_spec)
+        self.assertEqual(set(h3s_inputs.keys()), {'fit.in', 'scf.in', 'elph.in', 'q2r.in', 'matdyn.in'})
+        self.assertIn("electron_phonon='interpolated'", h3s_inputs['elph.in'])
+        self.assertIn('S.pbe-nl-kjpaw_psl.1.0.0.UPF', h3s_inputs['scf.in'])
+
+        # Experimental-support audit note for Du et al. Nature 2026 exists & keeps evidence classes separate
+        note = (ROOT / 'notes' / '2026-12-16-lasch-nature-2026.md').read_text(encoding='utf-8')
+        self.assertIn('10.1038/s41586-026-11367-w', note)
+        self.assertIn('measured_unconfirmed', note)
+        self.assertIn('h3s-200gpa-dryrun.json', note)
+
         # Structured collaboration template exists
         tpl = (ROOT / '.github' / 'ISSUE_TEMPLATE' / 'define-track.yml').read_text(encoding='utf-8')
         self.assertIn('Track Lead', tpl)

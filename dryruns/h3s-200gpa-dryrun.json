@@ -1,0 +1,44 @@
+{
+ "id": "h3s-200gpa-dryrun",
+ "track": "superconductors",
+ "recipe": "crystal",
+ "dry_run": true,
+ "published": true,
+ "material": "H3S (Im-3m at 200 GPa — high-pressure positive control)",
+ "prefix": "h3s",
+ "pressure_gpa": 200,
+ "source": "Duan et al., Sci. Rep. 4, 6968 (2014); measured 203 K at 155 GPa by Drozdov et al., Nature 525, 73 (2015)",
+ "doi": "10.1038/srep06968",
+ "space_group": "Im-3m (#229, 4-atom BCC primitive cell; a=2.984 A, S-H=1.492 A=2.819 Bohr; PAW Rcut_US sum=2.70 Bohr, zero core overlap)",
+ "species": [
+  ["S", 32.06, "S.pbe-nl-kjpaw_psl.1.0.0.UPF"],
+  ["H", 1.00794, "H.pbe-kjpaw_psl.1.0.0.UPF"]
+ ],
+ "cell_angstrom": [
+  [-1.492, 1.492, 1.492],
+  [1.492, -1.492, 1.492],
+  [1.492, 1.492, -1.492]
+ ],
+ "positions": [
+  ["S", 0.0, 0.0, 0.0],
+  ["H", 0.0, 0.5, 0.5],
+  ["H", 0.5, 0.0, 0.5],
+  ["H", 0.5, 0.5, 0.0]
+ ],
+ "ecutwfc": 60,
+ "ecutrho": 480,
+ "degauss": 0.02,
+ "kscf": [12, 12, 12],
+ "kfit": [24, 24, 24],
+ "q": [4, 4, 4],
+ "matdyn": [16, 16, 16],
+ "upf": {
+  "S.pbe-nl-kjpaw_psl.1.0.0.UPF": "050bc08cac9e419863a5e35267110217be51cd560fe8db9bf7a4e1ed40611a6f",
+  "H.pbe-kjpaw_psl.1.0.0.UPF": "dd48be99c7a91c4163ed123cdac938af189a9f62f382c41e3f664d00a586839d"
+ },
+ "agree_within": 0.01,
+ "spectrum_within": 0.15,
+ "question": "DRY-RUN HIGH-PRESSURE POSITIVE CONTROL (200 GPa): Does our Colab-feasible PBE PAW crystal recipe (4-atom Im-3m H3S, k=12^3, kfit=24^3, q=4^3) produce a valid, Fourier-artifact-free electron-phonon spectrum reproducing the classic harmonic lambda (~1.8-2.2) and strong high-frequency H coupling — or does q=4^3 still require k=16^3/q=8^3 as in RT Lab's earlier LDA control?",
+ "known": null,
+ "about": "Colab-feasible 4-atom high-pressure positive-control dry-run (200 GPa, NOT ambient pressure). Verified zero PAW core overlap (S Rcut_US=1.70 Bohr + H Rcut_US=1.00 Bohr = 2.70 < 2.819 Bohr S-H bond at a=2.984 A). IMPORTANT HONEST CAVEATS: (1) This is at 200 GPa (2 million atm), completely separate from RT Lab's 1-bar room-temperature goal; (2) harmonic DFPT overestimates H3S Tc by ~30% because anharmonic hardening is omitted (Errea et al., Nature 532, 81, 2016); (3) RT Lab's earlier LDA control (h3s-control.json) saw Fourier-interpolated imaginary modes at k=8^3/q=4^3 that vanished at k=16^3/q=8^3 — this dry-run tests whether PBE PAW at k=12^3/q=4^3 is clean on Colab CPU (~15-35 min High-RAM) before promoting to jobs/."
+}
