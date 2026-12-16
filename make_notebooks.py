@@ -92,17 +92,19 @@ def build_job_notebook(jf, times_jobs, rev):
     cells = [
         md(f"""# Donate a run to RT Lab
 
+**No coding or physics degree needed.** If you have **Google AI Pro**, **Google AI Ultra**, or **Colab Pro**, your plan already includes monthly Google Colab compute units that expire if unused (check yours via **Runtime → View resources**). Running this notebook uses roughly **0.03 to 0.15 of one unit** on CPU to independently double-check a real published crystal calculation — helping a transparent public search for room-temperature superconductivity. New here? Read the 2-minute plain-English guide at **[craigmerry.com/rtlab/start.html](https://craigmerry.com/rtlab/start.html)**.
+
 **The question:** {j['question']}
 
-{about(j)} This notebook computes it with a standard physics program called Quantum ESPRESSO. {why}
+{about(j)} This notebook computes it with a standard open-source physics program called Quantum ESPRESSO. {why}
 
-**What it uses:** a Colab CPU machine in your own account, on your own compute units, for {when(job, times_jobs)}. No GPU is needed: the program uses only the CPU, so a GPU costs more and does nothing. For a faster run, choose Runtime > Change runtime type > High-RAM. Please use an account with a positive compute unit balance, because Google restricts distributed computing on free accounts.
+**What it uses:** a Colab CPU machine in your own account, on your own compute units, for {when(job, times_jobs)}. No GPU is needed: the program uses only the CPU, so a GPU costs more and does nothing. For a faster run, choose **Runtime → Change runtime type → High-RAM**. Please use an account with a positive compute unit balance, because Google restricts distributed computing on free accounts.
 
-**What it does not do:** it asks for no password, token or Drive access, and it sends nothing. At the end you get a file, and you decide whether to share it.
+**What it does not do:** it asks for no password, token or Drive access, and it sends nothing on its own. At the end you get a file, and you decide whether to share it.
 
 **Public-benefit mission:** No room-temperature superconductor is claimed as found. Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
 
-Press the play button on each step, top to bottom (or **Runtime → Run all**). Keep this tab open until step 3 finishes saving your `.tgz` file."""),
+**Quick steps:** Choose **Runtime → Run all** (click *Run anyway* on Colab's standard GitHub warning), keep this tab open until step 3 downloads your `.tgz` file, and drop it on **[submit.craigmerry.com](https://submit.craigmerry.com/?job={job})**."""),
         code(f"""#@title 1. Run the calculation
 import hashlib, importlib, sys, urllib.request
 BASE = 'https://raw.githubusercontent.com/{REPO}/{rev}/'
@@ -159,22 +161,25 @@ Run the optional disconnect cell below (or choose **Runtime → Disconnect and d
 def build_auto_donor_notebook():
     """Single one-click Colab notebook that auto-picks an open/needed job and verifies SHA-256 pins."""
     cells = [
-        md(f"""# Donate a run to RT Lab — auto-picks an open job
+        md(f"""# Donate a run to RT Lab — 1-click Auto-Donor
 
-One click to help reproduce a published-material Quantum ESPRESSO calculation for [RT Lab](https://craigmerry.com/rtlab/). No room-temperature superconductor is claimed as found.
+**No coding or physics background needed.** If you subscribe to **Google AI Pro**, **Google AI Ultra**, or **Colab Pro**, your plan already includes monthly Google Colab compute units that expire if unused (check yours right now via **Runtime → View resources**). Pressing **Runtime → Run all** uses a tiny slice of one unit (~0.03 to 0.15 units, CPU-only, 8–34 minutes) to independently double-check one published crystal calculation for [RT Lab](https://craigmerry.com/rtlab/).
 
-**Public-benefit mission:** Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
+Want the 2-minute plain-English story of why room-temperature superconductivity could transform clean power grids, helium-free medical MRIs, and fusion magnets? Read **[craigmerry.com/rtlab/start.html](https://craigmerry.com/rtlab/start.html)**.
 
-**How it works:**
-1. Reads the live [board.json](https://github.com/{REPO}/blob/main/board.json) and [times.json](https://github.com/{REPO}/blob/main/times.json) to pick an `open` job (or one that `needs a second run`) that fits your time budget, randomized so donors don't all pile onto the same job.
-2. Fetches that job's committed notebook, reads its commit-pinned SHA-256 hashes for `run.py` and `jobs/<job>.json`, downloads both from that pinned commit, and refuses to run if either byte differs.
-3. Runs Quantum ESPRESSO 7.4 on CPU, plots your result, downloads the `.tgz`, prints a prefilled GitHub submission link, and (when enabled) automatically disconnects the Colab runtime so it never burns extra compute units.
+**Quick 3-step guide (zero coding):**
+1. Choose **Runtime → Run all** above (if Colab shows its standard reminder that this notebook came from GitHub, click **Run anyway**). Optional: **Runtime → Change runtime type → High-RAM** runs ~2x faster.
+2. Keep this tab open for ~10–30 minutes while your cloud CPU checks one published crystal and saves a `.tgz` file to your Downloads folder (the VM disconnects itself automatically when done so no extra units are burned).
+3. Drop the `.tgz` file on **[submit.craigmerry.com](https://submit.craigmerry.com)** (sign in with GitHub so nobody can confirm their own run; pick any board name or stay anonymous).
 
-**What it uses:** a Colab CPU runtime in your own account (no GPU needed; High-RAM is ~2x faster). Please use an account with a positive compute unit balance (Colab Pro, Google AI Pro, or AI Ultra).
+**Public-benefit mission:** No room-temperature superconductor is claimed as found. Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
 
-**What it does not do:** asks for no password, token, or Drive access, and sends nothing on its own.
+**What it does not do:** asks for no password, token, or Google Drive access, never uses expensive GPUs, and sends nothing on its own.
 
-Pick your settings in Step 1 (optional), then choose **Runtime → Run all** (keep this tab open while it runs)."""),
+**Under the hood (for physicists & auditors):**
+- Reads live [board.json](https://github.com/{REPO}/blob/main/board.json) and [times.json](https://github.com/{REPO}/blob/main/times.json) to pick an `open` or `needs a second run` job within your time budget (randomized to avoid stampedes).
+- Reads commit-pinned SHA-256 hashes from that job's committed notebook for `run.py` and `jobs/<job>.json`, downloads both from that pinned commit, and refuses to run if a single byte differs.
+- Runs Quantum ESPRESSO 7.4 on CPU, plots the result, downloads the `.tgz`, prints a direct dropbox + GitHub submission link, and auto-disconnects the Colab runtime."""),
         code(f"""#@title 1. Settings & pick an open job
 job_mode = "auto-pick needed" #@param ["auto-pick needed", "specific job"]
 specific_job = "" #@param {{type:"string"}}

@@ -159,6 +159,7 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
   <header class="masthead">
     <div class="brand"><b>RT Lab</b> <span>· Send a run</span></div>
     <nav class="nav" aria-label="Links">
+      <a href="https://craigmerry.com/rtlab/start.html">Why it matters</a>
       <a href="https://craigmerry.com/rtlab/">Notebook</a>
       <a href="https://github.com/${safeRepo}/blob/main/board.json">Board</a>
       <a href="https://github.com/${safeRepo}">Code</a>
@@ -209,14 +210,15 @@ footer{margin-top:22px;display:flex;justify-content:space-between;gap:12px;flex-
         </div>
         <div id="file-alert" class="alert error" role="alert" hidden></div>
         <details id="make-guide" class="guide">
-          <summary><strong>No file yet? Make one in Google Colab</strong> (about 10 to 30 minutes, no setup)</summary>
+          <summary><strong>No file yet? Make one in Google Colab</strong> (10 to 30 min, zero coding — Google AI Pro / Ultra credits work)</summary>
+          <p class="muted" style="margin-top:8px">Have <strong>Google AI Pro</strong> or <strong>Google AI Ultra</strong>? Your plan already includes monthly Colab compute units that expire unused. One CPU run uses ~0.03–0.15 of a single unit to independently double-check a published crystal calculation. New to superconductivity? <a href="https://craigmerry.com/rtlab/start.html" target="_blank" rel="noopener">Read the 2-minute plain-English guide</a>.</p>
           <ol class="guide-steps">
-            <li><strong>Check you have Colab compute units.</strong> They come with a paid Colab plan, Google AI Pro or Google AI Ultra. In Colab, <em>Runtime &rarr; View resources</em> shows your balance. One run takes about 0.03 of a unit.</li>
-            <li><strong>Open the notebook</strong> for <span id="guide-job">a job that needs a run</span>:
-              <div class="row" style="margin-top:8px"><a id="guide-open" class="btn" target="_blank" rel="noopener" href="https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/mgb2-grid-24.ipynb">Open in Colab</a></div>
+            <li><strong>Check you have Colab compute units.</strong> Open <a href="https://colab.research.google.com/" target="_blank" rel="noopener">Colab</a> and choose <em>Runtime &rarr; View resources</em> to see your balance. Even 0.2 units is plenty.</li>
+            <li><strong>Open the 1-click Auto-Donor notebook</strong> (or run <span id="guide-job">a job that needs a run</span> directly):
+              <div class="row" style="margin-top:8px"><a class="btn" target="_blank" rel="noopener" href="https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/auto-donor.ipynb">Launch 1-Click Auto-Donor</a><a id="guide-open" class="btn btn-ghost" target="_blank" rel="noopener" href="https://colab.research.google.com/github/${safeRepo}/blob/main/notebooks/mgb2-grid-24.ipynb">Open selected job in Colab</a></div>
               <details id="guide-all-wrap" hidden><summary>Or pick another job</summary><div id="guide-jobs" class="jobs"></div></details></li>
-            <li><strong>Press Runtime &rarr; Run all.</strong> Colab warns that the notebook is not from Google. It comes from the public <a href="https://github.com/${safeRepo}">rtlab-runs</a> repository, so choose <em>Run anyway</em>.</li>
-            <li><strong>Wait for step 3.</strong> Keep the tab open. The notebook plots your result and saves a <code>.tgz</code> to your Downloads folder.</li>
+            <li><strong>Press Runtime &rarr; Run all.</strong> Colab warns that the notebook is not from Google. It comes from the public <a href="https://github.com/${safeRepo}">rtlab-runs</a> repository and verifies SHA-256 hashes, so choose <em>Run anyway</em>.</li>
+            <li><strong>Wait for the download.</strong> Keep the tab open. The notebook plots your result, saves a <code>.tgz</code> to your Downloads folder, and disconnects the VM automatically so no extra units are burned.</li>
             <li><strong>Come back here</strong> and drop that file above.</li>
           </ol>
           <p class="muted">The notebook asks for no password, token or Drive access, and it sends nothing on its own. Using Antigravity? The <a href="https://github.com/craigm26/antigravity-plugins">rtlab plugin</a> can pick a job and check the file before you send it.</p>

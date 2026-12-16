@@ -2,7 +2,8 @@
 
 RT Lab is one person's public notebook in the search for a superconductor that works at room temperature (293 K) and
 normal pressure. No room-temperature superconductor is claimed as found. Help comes in three forms, and all donor-board
-contributions are public.
+contributions are public. New to superconductivity or subscribing to **Google AI Pro / Ultra**? Start with the 2-minute
+plain-English guide at https://craigmerry.com/rtlab/start.html.
 
 **Public-benefit mission:** Any discovery from this project will go toward development and licensing dedicated to
 benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the

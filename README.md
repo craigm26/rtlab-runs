@@ -4,6 +4,12 @@ Donated calculations for [RT Lab](https://craigmerry.com/rtlab/), a public noteb
 room-temperature superconductor. No room-temperature superconductor is claimed as found. Every number is a computer
 model of a published material, and the board says which ones a second independent person has reproduced.
 
+> **New to superconductivity? Have Google AI Pro or Google AI Ultra?**
+> Your plan already includes monthly Google Colab compute units that expire if unused. Read the 2-minute plain-English
+> guide at **[craigmerry.com/rtlab/start.html](https://craigmerry.com/rtlab/start.html)** to see why lossless
+> room-temperature electricity could reshape clean power grids, helium-free medical MRIs, and fusion magnets — and how
+> a single 10-minute browser click (zero coding, ~0.03–0.15 of one unit) independently double-checks real physics.
+
 **Public-benefit mission:** Any discovery from this project will go toward development and licensing dedicated to
 benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the
 lab takes no payments.
