@@ -639,9 +639,111 @@ else:
     }
 
 
+def build_dryrun_bench_notebook():
+    """1-click Colab Dry-Run Lab Bench covering all 5 calibration dry-run specs across all 5 tracks."""
+    cells = [
+        md(
+            "# Matter for Humanity — 1-Click Calibration Dry-Run Bench\n\n"
+            "Run any of our **5 published calibration dry-runs** across all five Quantum ESPRESSO tracks in one click — "
+            "with **Stage-0 preflight** (PAW core-overlap check, primitive-cell check, and simulated Cu K-alpha XRD) "
+            "plus **local judge diagnostics** (smearing convergence, frequency-band coupling, or spin/DOS/gap observables) "
+            "before we promote a benchmark to the live two-donor board.\n\n"
+            "- `h3s-200gpa-dryrun` — Superconductors high-pressure positive control: 4-atom $Im\\bar{3}m$ H3S at 200 GPa (~15–35 min High-RAM; NOT 1 bar)\n"
+            "- `feni-l10-dryrun` — Clean Magnets Pilot #2: $L1_0$-FeNi tetrataenite collinear magnetic baseline (~6–25 min)\n"
+            "- `nafeo2-pbe-dryrun` — Batteries: O3 $\\alpha$-NaFeO2 spin-polarized cathode baseline (~8–25 min)\n"
+            "- `si-diamond-dryrun` — Clean Solar: diamond Si Kohn-Sham gap baseline (~1–3 min)\n"
+            "- `pt-fcc-dryrun` — Climate Catalysts: FCC Pt bulk d-band reference metal (~2–8 min)\n\n"
+            "> **Scientific honesty & public-benefit mission:** No room-temperature superconductor is claimed as found. "
+            "Every calculation here is a computer model of a published crystal structure, never an experimental measurement. "
+            "Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through "
+            "**humanitarian** and **physical-world (environmental) funds**. Donors are not paid and the lab takes no payments.\n\n"
+            "Pick a dry-run below, make sure **Runtime → Change runtime type** is **CPU** (High-RAM recommended for H3S/FeNi/NaFeO2; GPU is refused automatically), "
+            "and click **Runtime → Run all**."
+        ),
+        code(
+            "#@title 1. Choose a calibration dry-run & verify CPU-only runtime\n"
+            "dryrun_id = 'si-diamond-dryrun' #@param ['si-diamond-dryrun', 'pt-fcc-dryrun', 'feni-l10-dryrun', 'nafeo2-pbe-dryrun', 'h3s-200gpa-dryrun']\n"
+            "auto_disconnect = True #@param {type:'boolean'}\n"
+            "import os, shutil\n"
+            "if shutil.which('nvidia-smi') and os.system('nvidia-smi -L >/dev/null 2>&1') == 0:\n"
+            "    raise SystemExit('GPU runtime detected! Switch to Runtime -> Change runtime type -> CPU (no GPU) to protect your Colab compute units.')\n"
+            "ram_gb = 0.0\n"
+            "for line in open('/proc/meminfo'):\n"
+            "    if line.startswith('MemTotal:'):\n"
+            "        ram_gb = int(line.split()[1]) / (1024 * 1024)\n"
+            "print(f'Selected dry-run: {dryrun_id} | CPUs: {os.cpu_count()} | RAM: {ram_gb:.1f} GB (CPU-only verified)')\n"
+        ),
+        code(
+            "#@title 2. Fetch spec & run Stage-0 Preflight (PAW overlap, primitive cell, XRD & cost)\n"
+            "import json, subprocess, sys, urllib.request\n"
+            "from pathlib import Path\n"
+            f"RAW = 'https://raw.githubusercontent.com/{REPO}/main/'\n"
+            "bench = Path('/content/dryrun_bench'); bench.mkdir(parents=True, exist_ok=True)\n"
+            "for fn in ('preflight.py', 'run.py', 'run_property.py', 'judge.py'):\n"
+            "    urllib.request.urlretrieve(RAW + fn, bench / fn)\n"
+            "spec_path = bench / f'{dryrun_id}.json'\n"
+            "urllib.request.urlretrieve(RAW + f'dryruns/{dryrun_id}.json', spec_path)\n"
+            "spec = json.loads(spec_path.read_text())\n"
+            "print('Material:', spec.get('material'), '| Recipe:', spec.get('recipe'), '| Pressure (GPa):', spec.get('pressure_gpa', 0.0))\n"
+            "rc = subprocess.run([sys.executable, str(bench / 'preflight.py'), str(spec_path), '--xrd']).returncode\n"
+            "if rc != 0:\n"
+            "    raise SystemExit('Stage-0 preflight found a hard blocker; refusing to launch Quantum ESPRESSO.')\n"
+        ),
+        code(
+            "#@title 3. Run Quantum ESPRESSO dry-run & inspect local judge diagnostics\n"
+            "import glob, json, subprocess, sys\n"
+            "from pathlib import Path\n"
+            "out_dir = Path('/content/donor'); out_dir.mkdir(parents=True, exist_ok=True)\n"
+            "runner = 'run_property.py' if spec.get('recipe') == 'property' else 'run.py'\n"
+            "print(f'Launching {runner} on {dryrun_id} ...')\n"
+            "subprocess.run([sys.executable, str(bench / runner), str(spec_path), str(out_dir)], check=True)\n"
+            "bundles = sorted(out_dir.glob(f'{dryrun_id}-*.tgz'))\n"
+            "assert bundles, 'No output bundle produced'\n"
+            "bundle_path = bundles[-1]\n"
+            "print('\\nRunning local judge.py diagnostics (--spec dryrun):')\n"
+            "res = subprocess.run([sys.executable, str(bench / 'judge.py'), 'check', str(bundle_path), '--spec', str(spec_path)], capture_output=True, text=True)\n"
+            "print(res.stdout)\n"
+            "if res.stderr: print(res.stderr)\n"
+        ),
+        code(
+            "#@title 4. Plot results, save .tgz & open dry-run feedback link\n"
+            + PLOT_CODE
+            + "\nimport base64, urllib.parse\n"
+            "from google.colab import files\n"
+            "from IPython.display import HTML, display\n"
+            "b64 = base64.b64encode(bundle_path.read_bytes()).decode('ascii')\n"
+            "fb_q = urllib.parse.urlencode({'template': 'define-track.yml', 'title': f'Dry-run timing & review: {dryrun_id}'})\n"
+            f"fb_url = f'https://github.com/{REPO}/issues/new?{{fb_q}}'\n"
+            "display(HTML(\n"
+            "    f'<p><a download=\"{bundle_path.name}\" href=\"data:application/gzip;base64,{b64}\" '\n"
+            "    f'style=\"display:inline-block;padding:10px 16px;background:#0e5a49;color:#fff;border-radius:8px;text-decoration:none;font-weight:600\">'\n"
+            "    f'Save {bundle_path.name}</a> &nbsp; '\n"
+            "    f'<a href=\"{fb_url}\" target=\"_blank\" rel=\"noopener\">Post Dry-Run Timing &amp; Calibration Feedback on GitHub &rarr;</a></p>'\n"
+            "))\n"
+            "_rtlab_save_link_shown = True\n"
+            "files.download(str(bundle_path))\n"
+        ),
+        code(
+            "#@title 5. Disconnect runtime and stop billing\n"
+            "wait_seconds = 60 #@param {type:'integer'}\n"
+            "auto_disconnect = bool(globals().get('auto_disconnect', True))\n"
+            + UNASSIGN_BODY
+        ),
+    ]
+    return {
+        "cells": cells,
+        "metadata": {
+            "colab": {"name": "Matter for Humanity: 1-Click Calibration Dry-Run Bench"},
+            "kernelspec": {"name": "python3", "display_name": "Python 3"},
+        },
+        "nbformat": 4,
+        "nbformat_minor": 0,
+    }
+
+
 def main(argv=None):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument('--auto-only', action='store_true', help='only regenerate notebooks/auto-donor.ipynb')
+    p.add_argument('--auto-only', action='store_true', help='only regenerate notebooks/auto-donor.ipynb and notebooks/dryrun-bench.ipynb')
     a = p.parse_args(argv)
     nb_dir = HERE / 'notebooks'
     nb_dir.mkdir(exist_ok=True)
@@ -662,6 +764,9 @@ def main(argv=None):
     auto_nb = build_auto_donor_notebook()
     (nb_dir / 'auto-donor.ipynb').write_text(json.dumps(auto_nb, indent=1, ensure_ascii=False) + '\n')
     print('auto-donor')
+    dryrun_nb = build_dryrun_bench_notebook()
+    (nb_dir / 'dryrun-bench.ipynb').write_text(json.dumps(dryrun_nb, indent=1, ensure_ascii=False) + '\n')
+    print('dryrun-bench')
 
 
 if __name__ == '__main__':

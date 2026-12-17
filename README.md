@@ -142,10 +142,22 @@ every smearing from `0.010` to `0.030 Ry`.
 
 These are computer models on coarse phonon grids, not experimental measurements.
 
+## 4-Stage Fast-Fail Search, Hypothesis & Testing Cycle
+
+To avoid wasting 30–75 minutes of donor DFPT on candidates that fail in under 2 minutes, Matter for Humanity runs a staged funnel documented on [matterforhumanity.org/research](https://matterforhumanity.org/research/):
+
+1. **Stage 0 (`preflight.py`, `<1 s`):** Primitive-cell check (`spglib` or built-in centering check), PAW core-sphere non-overlap check, Colab CPU wall-time & tier estimate, Alexandria PBE vs. PBEsol hull check, and zero-cost simulated Cu K-α powder XRD peaks (`--xrd`).
+2. **Stage 1 (`run_prescreen.py`, `2–5 min`):** Spin-polarized SCF (`nspin=2`, kills Stoner magnets), `projwfc.x` light-atom / σ-orbital $E_F$ share check, and optional single-$q$ phonon + `dynmat.x` Raman/IR spot check across `hydride_1bar`, `covalent_framework_1bar`, and `strained_film_1bar` gate profiles. Shallow soft modes (`-120..-20 cm⁻¹`) are automatically routed to the **SSCHA Watchlist** instead of silently discarded.
+3. **Stage 2 (`run.py` / `run_property.py` + `judge.py`, `10–60 min`):** Two-donor verification with automatic zero-cost smearing-spread convergence diagnostics, frequency-band $\lambda$ split (`<60 / 60–120 / >120 meV`), and Allen–Dynes $\mu^*$ sweeps. Try all 5 calibration benchmarks in 1 click via [`notebooks/dryrun-bench.ipynb`](https://colab.research.google.com/github/craigm26/rtlab-runs/blob/main/notebooks/dryrun-bench.ipynb).
+4. **Stage 3 (`tier3_handoff.py`, Partner HPC):** Auto-generates SHA-256-anchored starter packs for **EPW** (anisotropic/full-bandwidth Eliashberg), **python-sscha** (quantum ZPE anharmonicity), and **293 K AIMD** kinetic survival.
+
+Structured hypotheses, machine-readable failure codes, gate profiles, and the SSCHA watchlist live in [hypotheses.json](hypotheses.json); weekly human-reviewed arXiv triage lives in [tools/literature_radar.py](tools/literature_radar.py); experimentalists can request a published-structure verification or XRD/hull check via [request-verification.yml](https://github.com/craigm26/rtlab-runs/issues/new?template=request-verification.yml).
+
 ## How to contribute
 
 The full guide is [CONTRIBUTING.md](CONTRIBUTING.md); notes for AI agents are in [AGENTS.md](AGENTS.md).
-- **Define a track, critique draft kill gates, or volunteer as Domain Track Lead:** use [define-track.yml](https://github.com/craigm26/rtlab-runs/issues/new?template=define-track.yml) and inspect our 4 SHA-256-UPF-pinned calibration benchmarks in [dryruns/](dryruns/README.md) (`feni-l10-dryrun`, `nafeo2-pbe-dryrun`, `si-diamond-dryrun`, `pt-fcc-dryrun`) or on [matterforhumanity.org/collaborate](https://matterforhumanity.org/collaborate/).
+- **Define a track, critique draft kill gates, or volunteer as Domain Track Lead:** use [define-track.yml](https://github.com/craigm26/rtlab-runs/issues/new?template=define-track.yml) and inspect our 5 SHA-256-UPF-pinned calibration benchmarks in [dryruns/](dryruns/README.md) (`h3s-200gpa-dryrun`, `feni-l10-dryrun`, `nafeo2-pbe-dryrun`, `si-diamond-dryrun`, `pt-fcc-dryrun`) or on [matterforhumanity.org/collaborate](https://matterforhumanity.org/collaborate/).
+- **Request a verification calculation or XRD/hull fingerprint (experimentalists):** use [request-verification.yml](https://github.com/craigm26/rtlab-runs/issues/new?template=request-verification.yml).
 - **Suggest a new published-material calculation for the board:** open a [job proposal](https://github.com/craigm26/rtlab-runs/issues/new?template=propose-job.yml).
 
 ### Use RT Lab inside Antigravity

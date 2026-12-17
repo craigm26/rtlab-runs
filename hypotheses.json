@@ -1,0 +1,285 @@
+{
+ "schema": "rtlab.hypotheses.v1",
+ "updated_utc": "2026-12-16T23:59Z",
+ "honesty_notice": "No room-temperature superconductor or breakthrough material is claimed as found. Every entry below is a falsifiable computational hypothesis on published crystal structures only; passing computational gates only earns a harder calculation.",
+ "public_benefit_mission": "Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through humanitarian and physical-world (environmental) funds. Donors are not paid and the lab takes no payments.",
+ "funnel_stages": [
+  {
+   "stage": "Stage 0",
+   "name": "Zero-Second Preflight & Multi-Hull Linter",
+   "tool": "preflight.py",
+   "wall_time": "< 1 sec (local CPU)",
+   "cost_units": "0",
+   "what_it_kills": "Unreduced conventional cells (saves 8-64x DFPT cost), PAW core-sphere overlaps at high pressure, unpublished specs, non-Colab cell sizes, and PBEsol-only hydride hull traps; also emits zero-cost simulated Cu K-alpha powder XRD peaks for experimentalists."
+  },
+  {
+   "stage": "Stage 1",
+   "name": "2-Minute Electronic, Magnetic & Soft-Mode Prescreen",
+   "tool": "run_prescreen.py",
+   "wall_time": "2-5 min (Colab CPU)",
+   "cost_units": "~0.01",
+   "what_it_kills": "Insulators, hidden Stoner magnets (spin-polarized pw.x nspin=2), low H/sigma-orbital share at E_F (projwfc.x), and deep harmonic soft modes at Gamma/zone-boundary q_check (ph.x single-q) — while tagging shallow soft modes (-120..-20 cm-1) for the Tier-3 SSCHA watchlist."
+  },
+  {
+   "stage": "Stage 2",
+   "name": "Two-Donor Verified DFPT / Property Calculation",
+   "tool": "run.py / run_property.py + judge.py",
+   "wall_time": "10-60 min (Colab CPU)",
+   "cost_units": "0.02-0.14",
+   "what_it_kills": "Full harmonic alpha2F(omega) or spin/DOS/gap observables confirmed by two independent donor accounts, with zero-cost smearing-spread diagnostics, frequency-band lambda breakdown, and mu* sensitivity sweeps."
+  },
+  {
+   "stage": "Stage 3",
+   "name": "Partner Lab HPC Handoff (EPW / SSCHA / SCDFT / AIMD)",
+   "tool": "tier3_handoff.py",
+   "wall_time": "12-72+ hr (Partner HPC)",
+   "cost_units": "University / National Lab cluster",
+   "what_it_kills": "Resolving anisotropic/full-bandwidth multi-gap pairing (EPW), quantum zero-point anharmonic stabilization or hardening (python-sscha), ab-initio Coulomb repulsion (SCDFT/RPA), and finite-temperature kinetic survival (BOMD/NEB)."
+  }
+ ],
+ "gate_profiles": {
+  "hydride_1bar": {
+   "name": "Hydride 1-Bar Profile (Reconciled 6 Gates)",
+   "status": "reconciled",
+   "pressure_scope": "1 bar (0.0001 GPa)",
+   "rules": [
+    "Gate 1: Metal at E_F (N(E_F) >= 0.15 states/eV) and non-magnetic (abs_mag <= 0.25 Bohr/cell)",
+    "Gate 2: Relaxed at 1 bar (|P| <= 0.5 GPa, max force <= 0.01 eV/A) and multi-hull PBE + PBEsol checked",
+    "Gate 3: Harmonically stable across q-mesh (min omega >= -20 cm-1; shallow -120..-20 cm-1 routed to SSCHA watchlist)",
+    "Gate 4: Valid alpha2F(omega) spectrum with smearing spread <= 15% and hydrogen participation >= 0.50",
+    "Gate 5: Strong high-frequency coupling (fast >120 meV share supporting >= 293 K isotropic Eliashberg at mu*=0.10)",
+    "Gate 6: Independent 2-donor confirmation -> earns Tier-3 EPW + SSCHA + SCDFT + AIMD verification (never a discovery claim)"
+   ]
+  },
+  "covalent_framework_1bar": {
+   "name": "Covalent Light-Element Framework Profile (Non-Hydride)",
+   "status": "draft-seeking-review",
+   "pressure_scope": "1 bar (0.0001 GPa)",
+   "rules": [
+    "Drops Gate 4 hydrogen share; requires B/C/N sigma-orbital projection >= 0.35 of N(E_F) via projwfc.x",
+    "Explicit ordered + disordered supercell doping mandatory — NEVER Virtual Crystal Approximation (VCA) or rigid-band shifts (lesson of Li_xBC)",
+    "Spin-polarized SCF confirms non-magnetic ground state (abs_mag <= 0.25 Bohr/cell)",
+    "Harmonic stability >= -20 cm-1 across full BZ (or SSCHA check for molecular cage guests like NH4+)",
+    "Tier-2/3 anisotropic multi-gap EPW mandatory (isotropic Eliashberg underestimates sigma-band gaps by ~2x as in MgB2)"
+   ]
+  },
+  "strained_film_1bar": {
+   "name": "Epitaxially Strained Film Profile (1-Bar Substrate Mimic)",
+   "status": "draft-seeking-review",
+   "pressure_scope": "1 bar with fixed in-plane substrate lattice (cell_dofree='z')",
+   "rules": [
+    "In-plane lattice locked to a real, commercially available epitaxial substrate (e.g., SrLaAlO4, LaAlO3, SrTiO3) within <= 3% mismatch",
+    "Out-of-plane relaxation (cell_dofree='z') plus explicit oxygen/hydrogen vacancy formation energy check",
+    "Spin-polarized magnetic & charge-order competition check before any pairing proxy",
+    "Clear separation between phonon DFPT proxies and correlated-electron descriptors (cRPA/DMFT/FLEX)"
+   ]
+  },
+  "high_pressure_control": {
+   "name": "High-Pressure Positive-Control Profile (Calibration Only)",
+   "status": "active-control",
+   "pressure_scope": "P > 1 GPa (strictly separate from 1-bar claims)",
+   "rules": [
+    "Stage-0 PAW core-sphere overlap check mandatory at compressed bond lengths (Rcut_A + Rcut_B < d_min)",
+    "Pressure stated alongside every Tc and compared explicitly against measured high-pressure data and harmonic-vs-anharmonic caveats",
+    "Never quoted as ambient-pressure progress"
+   ]
+  }
+ },
+ "failure_taxonomy": [
+  {
+   "code": "pbe_hull_trap",
+   "label": "PBEsol-Only Hull Trap",
+   "stage_caught": "Stage 0",
+   "description": "Phase sits near 0 meV/atom on Alexandria's smaller PBEsol hull but >100 meV/atom above the full PBE hull once competing hydrides are included (e.g. FeH5 198 meV/atom, Mg2PtH6 192 meV/atom)."
+  },
+  {
+   "code": "paw_core_overlap",
+   "label": "PAW Core-Sphere Overlap",
+   "stage_caught": "Stage 0",
+   "description": "Under megabar compression, augmentation spheres overlap (Rcut_A + Rcut_B >= d_min), invalidating DFT forces and phonons unless harder pseudopotentials are used."
+  },
+  {
+   "code": "exceeds_colab_tier",
+   "label": "Exceeds Tier-1 Colab Budget",
+   "stage_caught": "Stage 0",
+   "description": "Large primitive cell or electron count (e.g. 27-atom P6/mmm LaSc2H24) requires 15-120x more time than Colab CPU -> route to Tier-3 Partner HPC instead of timing out volunteers."
+  },
+  {
+   "code": "stoner_magnetic",
+   "label": "Stoner / Hidden Magnetism",
+   "stage_caught": "Stage 1",
+   "description": "High d-band N(E_F) triggers ferromagnetic or antiferromagnetic polarization under spin-polarized SCF, suppressing conventional s-wave pairing."
+  },
+  {
+   "code": "low_fast_mode_share",
+   "label": "Low Light-Atom / Sigma E_F Share",
+   "stage_caught": "Stage 1",
+   "description": "Hydrogen 1s or covalent B/C/N sigma states carry too little density of states at E_F to drive strong coupling above 120 meV."
+  },
+  {
+   "code": "shallow_soft_mode_sscha_needed",
+   "label": "Shallow Harmonic Soft Mode (-120..-20 cm-1)",
+   "stage_caught": "Stage 1 / Stage 2",
+   "description": "Harmonic DFPT finds a shallow imaginary phonon that quantum zero-point motion (SSCHA) might stabilize (as in LaH10) — moved to SSCHA Watchlist rather than discarded."
+  },
+  {
+   "code": "harmonic_soft_mode",
+   "label": "Deep Dynamical Instability (< -120 cm-1)",
+   "stage_caught": "Stage 1 / Stage 2",
+   "description": "Severe lattice collapse or spontaneous H2 dimerization unlikely to survive even with quantum ZPE."
+  },
+  {
+   "code": "smearing_unconverged",
+   "label": "Smearing / Coarse-q Drift",
+   "stage_caught": "Stage 2",
+   "description": "Coupling lambda drifts >15-35% across physical Gaussian smearings (0.015-0.040 Ry) or shows Fourier-interpolation negative modes -> needs finer k/q or EPW Wannier interpolation."
+  },
+  {
+   "code": "vca_doping_artifact",
+   "label": "VCA / Rigid-Band Doping Artifact",
+   "stage_caught": "Stage 0 / Review",
+   "description": "Literature claim relies on Virtual Crystal Approximation or rigid-band shift without explicit supercell relaxation or layer-buckling phonons (classic Li_xBC failure mode)."
+  },
+  {
+   "code": "disorder_collapse",
+   "label": "Cation / Vacancy Disorder Collapse",
+   "stage_caught": "Stage 1 / Stage 3",
+   "description": "Ordered unit cell gives high Tc, but realistic chemical disorder or off-stoichiometry slashes N(E_F) and Tc (e.g., published MgAlFeH6 ordered 130 K vs random-alloy 40 K at 0 GPa)."
+  }
+ ],
+ "sscha_watchlist": [
+  {
+   "id": "li2bh6-0gpa-q2",
+   "material": "Li2BH6 (Fm-3m)",
+   "pressure_gpa": 0.0,
+   "harmonic_lowest_cm1": -82.2,
+   "evidence_class": "computed_here",
+   "why_watchlisted": "RT Lab PBE PAW run found a single shallow A2u soft mode (-82.2 cm-1 at L) at 0 GPa, matching Sun et al. 2026 (10.1103/xw5d-vsyg, predicted_literature 121.25 K at 16 GPa). Shallow enough that Tier-3 python-sscha quantum ZPE could either stabilize or conclusively rule out 1-bar survival.",
+   "handoff_command": "python3 tier3_handoff.py jobs/li2bh6-0gpa-q2.json ./handoff-out --methods sscha aimd"
+  },
+  {
+   "id": "srnh4b6c6-0gpa",
+   "material": "Sr(NH4)B6C6 (clathrate)",
+   "pressure_gpa": 0.0,
+   "harmonic_lowest_cm1": -65.0,
+   "evidence_class": "computed_here",
+   "why_watchlisted": "After withdrawing the unrelaxed first run (2026-09-23-srnh4b6c6), RT Lab's relaxed harmonic check showed soft zone-boundary branches at 0 GPa vs predicted_literature 85 K (Sun et al. 2024, 10.1038/s42005-024-01814-3). Needs Tier-3 SSCHA + NH4+ rotational-disorder AIMD.",
+   "handoff_command": "See notes/techniques-roadmap.md (Track B1 + Track A2)"
+  },
+  {
+   "id": "lah10-170gpa-control",
+   "material": "LaH10 (Fm-3m, 170 GPa control)",
+   "pressure_gpa": 170.0,
+   "harmonic_lowest_cm1": -110.0,
+   "evidence_class": "predicted_literature",
+   "why_watchlisted": "Canonical proof that harmonic instability can be a false negative: measured 250 K at 170 GPa (Drozdov 2019), harmonically unstable below ~230 GPa, stabilized down to ~130 GPa by quantum ZPE in SSCHA (Errea et al., Nature 578, 66, 2020).",
+   "handoff_command": "Reference control for validating Partner HPC SSCHA pipelines"
+  }
+ ],
+ "hypotheses": [
+  {
+   "id": "H-01",
+   "track": "superconductors",
+   "gate_profile": "covalent_framework_1bar",
+   "status": "testing-stage2",
+   "title": "Quantifying isotropic k-mesh & smearing convergence in MgB2 (0 GPa control)",
+   "question": "At what electron k-mesh (16^3 to 48^3) does QE isotropic lambda stabilize across smearings on a 6^3 q-mesh, and how cleanly does our automated smearing-spread diagnostic flag coarse-mesh error cancellation?",
+   "evidence_class": "computed_here",
+   "pressure_gpa": 0.0,
+   "linked_jobs": ["mgb2-grid-16", "mgb2-grid-24", "mgb2-grid-32", "mgb2-grid-40", "mgb2-grid-48"],
+   "failure_tags": ["smearing_unconverged"],
+   "next_step": "Complete second independent donor confirmations on mgb2-grid-16..48, then benchmark against Tier-2/3 EPW anisotropic two-gap MgB2 (~39 K measured at 1 bar)."
+  },
+  {
+   "id": "H-02",
+   "track": "superconductors",
+   "gate_profile": "hydride_1bar",
+   "status": "sscha-watchlist",
+   "title": "Does Li2BH6 hold together at 1 bar once quantum zero-point motion is included?",
+   "question": "Alexandria lists Fm-3m Li2BH6 as stable at 1 bar, while Sun et al. (2026) and RT Lab's harmonic PBE PAW run find a -82.2 cm-1 soft mode at L. Does second-donor confirmation lock in harmonic instability, and does Tier-3 SSCHA stabilize it?",
+   "evidence_class": "computed_here",
+   "pressure_gpa": 0.0,
+   "linked_jobs": ["li2bh6-0gpa-q2"],
+   "failure_tags": ["shallow_soft_mode_sscha_needed"],
+   "next_step": "Collect 2nd independent Colab run for li2bh6-0gpa-q2; hand off tier3_handoff.py SSCHA pack to Partner HPC."
+  },
+  {
+   "id": "H-03",
+   "track": "superconductors",
+   "gate_profile": "high_pressure_control",
+   "status": "dry-run-ready",
+   "title": "Colab-feasible high-pressure positive control: Im-3m H3S at 200 GPa (PBE PAW)",
+   "question": "Does 4-atom PBE PAW Im-3m H3S at k=12^3, q=4^3 reproduce strong high-frequency H coupling (lambda ~1.8-2.2) without the Fourier-interpolated soft modes seen in our earlier coarse LDA run?",
+   "evidence_class": "predicted_literature",
+   "pressure_gpa": 200.0,
+   "linked_jobs": ["h3s-200gpa-dryrun"],
+   "failure_tags": [],
+   "next_step": "Execute via 1-click Dry-Run Bench Colab notebook (~15-35 min High-RAM) and verify smearing/Fourier behavior before promoting to jobs/."
+  },
+  {
+   "id": "H-04",
+   "track": "superconductors",
+   "gate_profile": "high_pressure_control",
+   "status": "partner-hpc-needed",
+   "title": "Supporting megabar DAC experiments: La-Sc-H (Du et al., Nature 2026, 240-260 GPa)",
+   "question": "Which competing La-Sc-H stoichiometries (P6/mmm LaSc2H24 vs lower-H phases) match XRD/Raman and precursor reaction enthalpies from LaSc2 + NH3BH3 at 240-260 GPa under quantum anharmonic SSCHA?",
+   "evidence_class": "measured_unconfirmed",
+   "pressure_gpa": 250.0,
+   "linked_jobs": [],
+   "failure_tags": ["exceeds_colab_tier"],
+   "next_step": "Stage-0/1 XRD & precursor enthalpy checks in Tier 1-2; full 27-atom DFPT + SSCHA routed to Partner HPC labs (see notes/2026-12-16-lasch-nature-2026.md)."
+  },
+  {
+   "id": "H-05",
+   "track": "superconductors",
+   "gate_profile": "covalent_framework_1bar",
+   "status": "stage1-design",
+   "title": "Bypassing the hydride ceiling via explicit supercell-doped B-C clathrate sigma bands",
+   "question": "Among the 30 fast-mode B-C frameworks in the Alexandria Atlas (fast share >= 50%), which ordered supercell guest substitutions preserve dynamic stability at 1 bar without VCA artifacts or NH4+ rotational collapse?",
+   "evidence_class": "predicted_literature",
+   "pressure_gpa": 0.0,
+   "linked_jobs": [],
+   "failure_tags": ["vca_doping_artifact", "shallow_soft_mode_sscha_needed"],
+   "next_step": "Run Stage-0 preflight + Stage-1 spin/projwfc/q_check prescreen on published SrB3C3-family ordered supercells."
+  },
+  {
+   "id": "H-06",
+   "track": "superconductors",
+   "gate_profile": "strained_film_1bar",
+   "status": "stage1-design",
+   "title": "Epitaxial compressive strain at 1 bar as a substitute for hydrostatic pressure",
+   "question": "Inspired by 2025 ambient-pressure strained La3Ni2O7 thin-film measurements (42-45 K onset on SrLaAlO4), which layered covalent or hydride films achieve high-pressure-like bonding at 1 bar under realistic <=3% substrate strain?",
+   "evidence_class": "measured",
+   "pressure_gpa": 0.0,
+   "linked_jobs": [],
+   "failure_tags": [],
+   "next_step": "Seek condensed-matter Track Lead feedback on fixed-in-plane (cell_dofree='z') strained-film benchmark recipes."
+  },
+  {
+   "id": "H-07",
+   "track": "clean-magnets",
+   "gate_profile": "hydride_1bar",
+   "status": "dry-run-ready",
+   "title": "Clean Magnets Pilot #2: L10-FeNi (tetrataenite) collinear calibration -> SOC MAE recipe",
+   "question": "Does our PBE PAW property dry-run reproduce L10-FeNi's ~3.2-3.4 Bohr/cell magnetic moment cleanly on Colab, laying the verified baseline for a non-collinear spin-orbit MAE (K_u) recipe?",
+   "evidence_class": "measured",
+   "pressure_gpa": 0.0,
+   "linked_jobs": ["feni-l10-dryrun"],
+   "failure_tags": [],
+   "next_step": "Run feni-l10-dryrun in the 1-click Dry-Run Bench notebook and gather magnetics Track Lead critique on SOC K_u gates."
+  },
+  {
+   "id": "H-08",
+   "track": "batteries",
+   "gate_profile": "hydride_1bar",
+   "status": "dry-run-ready",
+   "title": "Cross-track calibration baselines: alpha-NaFeO2 (Batteries), diamond Si (Solar), fcc Pt (Catalysts)",
+   "question": "Do our pinned PBE PAW property dry-runs verify clean SCF/NSCF/DOS timings and reference observables on Colab before domain Track Leads specify DFT+U voltages, HSE06/mBJ gaps, and slab adsorption recipes?",
+   "evidence_class": "measured",
+   "pressure_gpa": 0.0,
+   "linked_jobs": ["nafeo2-pbe-dryrun", "si-diamond-dryrun", "pt-fcc-dryrun"],
+   "failure_tags": [],
+   "next_step": "Execute all three in the 1-click Dry-Run Bench notebook and collect Track Lead reviews via /collaborate/."
+  }
+ ]
+}

@@ -7,7 +7,7 @@ and sizes are capped. One bundle can only be REJECTED or UNCONFIRMED. A result i
 when two bundles from different donors agree within the job's declared limit.
 """
 from collections import Counter
-import hashlib, json, re, sys, tarfile
+import hashlib, json, math, re, sys, tarfile
 from pathlib import Path
 import run
 try:
@@ -20,7 +20,10 @@ MAX_FILE, MAX_ALL = 8_000_000, 40_000_000
 
 
 UNSTABLE_CM1 = -20.0   # a mode below this at any computed q makes a crystal run 'unstable' (declared 2026-12-11)
+SSCHA_WATCHLIST_FLOOR_CM1 = -120.0  # shallow harmonic soft modes (-120..-20 cm-1) flagged for Tier-3 SSCHA check
 FREQ_WITHIN = 5.0      # two unstable runs agree if their softest modes are within this many cm-1
+RY_TO_MEV = 13605.693122994
+KB_MEV_K = 0.08617333262
 OUT_STEPS = ('fit.out', 'scf.out', 'elph.out', 'q2r.out', 'matdyn.out')
 PROPERTY_OUT_STEPS = ('scf.out', 'nscf.out', 'dos.out')
 PROPERTY_KEEP = tuple(run_property.KEEP) if run_property is not None else (
@@ -291,13 +294,83 @@ def integrate(text):
     return 2 * dw * sum(a / w for w, a in pts if w > 0), float(re.search(r'lambda\s*=\s*([\d.E+-]+)', text).group(1))
 
 
-def check(path):
+def compute_elph_diagnostics(lam, a2f_dos4_text):
+    """Zero-extra-compute diagnostics from existing QE elph outputs (stdlib only).
+
+    Computes:
+      - smearing_convergence across the middle physical smearings (degauss 0.015..0.040 Ry, rows 3..8)
+      - frequency-band coupling breakdown (<60 meV, 60-120 meV, >120 meV fast share) from a2F.dos4
+      - omega_log (K) and Allen-Dynes Tc across mu* in {0.08, 0.10, 0.13, 0.15}
+    """
+    diag = {}
+    if len(lam) >= 8:
+        mid = [x for x in lam[2:8] if x > 0]
+        if mid:
+            lo_m, hi_m = min(mid), max(mid)
+            ratio = hi_m / lo_m
+            drift_pct = (ratio - 1.0) * 100.0
+            status = 'converged' if drift_pct <= 15.0 else ('drifting' if drift_pct <= 35.0 else 'unconverged')
+            diag['smearing_convergence'] = {
+                'degauss_0p020_lambda': round(lam[3], 4),
+                'mid_window_min': round(lo_m, 4),
+                'mid_window_max': round(hi_m, 4),
+                'spread_ratio': round(ratio, 3),
+                'drift_pct': round(drift_pct, 1),
+                'status': status,
+            }
+    rows = [l.split() for l in a2f_dos4_text.splitlines() if re.match(r'\s*-?\d', l)]
+    pts = [(float(r[0]) * RY_TO_MEV, max(0.0, float(r[1]))) for r in rows if len(r) >= 2]
+    if len(pts) >= 2:
+        dw = pts[1][0] - pts[0][0]
+        lam_low = lam_mid = lam_fast = 0.0
+        log_sum = w2_sum = 0.0
+        for w_mev, a in pts:
+            if w_mev <= 0.0 or a <= 0.0:
+                continue
+            dl = 2.0 * a / w_mev * dw
+            if w_mev < 60.0:
+                lam_low += dl
+            elif w_mev < 120.0:
+                lam_mid += dl
+            else:
+                lam_fast += dl
+            log_sum += dl * math.log(w_mev)
+            w2_sum += dl * (w_mev ** 2)
+        lam_tot = lam_low + lam_mid + lam_fast
+        if lam_tot > 0.0:
+            wlog_mev = math.exp(log_sum / lam_tot)
+            w2_mev = math.sqrt(w2_sum / lam_tot)
+            wlog_k = wlog_mev / KB_MEV_K
+            ad_tc = {}
+            for mu in (0.08, 0.10, 0.13, 0.15):
+                denom = lam_tot - mu * (1.0 + 0.62 * lam_tot)
+                if denom <= 0.0:
+                    ad_tc[f'{mu:.2f}'] = 0.0
+                else:
+                    l1 = 2.46 * (1.0 + 3.8 * mu)
+                    l2 = 1.82 * (1.0 + 6.3 * mu) * (w2_mev / max(1e-9, wlog_mev))
+                    f1 = (1.0 + (lam_tot / l1) ** 1.5) ** (1.0 / 3.0)
+                    f2 = 1.0 + ((w2_mev / max(1e-9, wlog_mev) - 1.0) * (lam_tot ** 2)) / (lam_tot ** 2 + l2 ** 2)
+                    tc_val = (f1 * f2 * wlog_k / 1.2) * math.exp(-1.04 * (1.0 + lam_tot) / denom)
+                    ad_tc[f'{mu:.2f}'] = round(tc_val, 1)
+            diag['band_coupling'] = {
+                'lambda_low_lt60mev': round(lam_low, 4),
+                'lambda_mid_60_120mev': round(lam_mid, 4),
+                'lambda_fast_gt120mev': round(lam_fast, 4),
+                'fast_share': round(lam_fast / lam_tot, 4),
+                'omega_log_k': round(wlog_k, 1),
+                'allen_dynes_tc_k_by_mu': ad_tc,
+            }
+    return diag
+
+
+def check(path, spec_path=None):
     try:
         f = read(path)
         meta = json.loads(f['run.json'])
         if not re.fullmatch(r'[a-z0-9-]{3,40}', str(meta.get('job'))):
             raise ValueError('bad job id')
-        jf = HERE / 'jobs' / f"{meta['job']}.json"
+        jf = Path(spec_path) if spec_path is not None else (HERE / 'jobs' / f"{meta['job']}.json")
         if not jf.exists():
             raise ValueError('no such job')
         j = json.loads(jf.read_text())
@@ -344,6 +417,7 @@ def check(path):
                 raise ValueError('no phonon frequencies in elph.out')
             extra['lowest_cm1'] = round(min(fr), 1)
             if min(fr) < UNSTABLE_CM1:      # a soft mode: lambda is not defined, so it is not checked (rule of 2026-12-11)
+                extra['sscha_watchlist_candidate'] = bool(min(fr) >= SSCHA_WATCHLIST_FLOOR_CM1)
                 return {'verdict': 'unstable', 'job': j['id'], 'lambda': None, **extra, 'cpu': str(meta.get('cpu'))[:80],
                         'total_seconds': meta.get('total_seconds'), 'finished': str(meta.get('finished'))[:20]}
         lam = table(f['lambda'])
@@ -355,6 +429,7 @@ def check(path):
                 raise ValueError(f'row {i}: the spectrum integrates to {mine:.4f}, the table says {x:.4f}')
         if j['known'] and max(abs(a - b) for a, b in zip(lam, j['known'])) > j['agree_within']:
             raise ValueError('does not reproduce the known answer')
+        extra['diagnostics'] = compute_elph_diagnostics(lam, f['a2F.dos4'])
         return {'verdict': 'unconfirmed', 'job': j['id'], 'lambda': lam, **extra, 'cpu': str(meta.get('cpu'))[:80],
                 'total_seconds': meta.get('total_seconds'), 'finished': str(meta.get('finished'))[:20]}
     except Exception as e:
@@ -420,8 +495,11 @@ def board():
 
 
 if __name__ == '__main__':
-    if sys.argv[1:2] == ['check'] and len(sys.argv) == 3:
-        v = check(sys.argv[2])
+    if sys.argv[1:2] == ['check'] and len(sys.argv) in (3, 5):
+        spec_arg = sys.argv[4] if len(sys.argv) == 5 and sys.argv[3] == '--spec' else None
+        if len(sys.argv) == 5 and spec_arg is None:
+            sys.exit(__doc__)
+        v = check(sys.argv[2], spec_path=spec_arg)
         print(json.dumps(v, indent=1))
         sys.exit(v['verdict'] == 'rejected')
     elif sys.argv[1:] == ['board']:

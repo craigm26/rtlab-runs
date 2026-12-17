@@ -1,0 +1,76 @@
+name: Request a Published Verification / Experimental-Support Check
+description: Experimental or theory groups — request a reproducible Quantum ESPRESSO check, XRD/Raman fingerprint, or PBE vs PBEsol hull verification on a published crystal structure.
+title: "Verify: <material / DOI> (<pressure>)"
+labels: ["verification-request"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Request a reproducible, open-science verification calculation from **Matter for Humanity** (5 Quantum ESPRESSO materials tracks, anchored by **RT Lab**).
+
+        **Honest scope & compute tiers:**
+        - **Tier 1 (Colab CPU, <=10 atoms/primitive cell):** Zero-second `preflight.py` (PAW core-overlap + simulated Cu K-alpha XRD + PBE vs PBEsol hull), 2-min Stage-1 spin/PDOS/soft-mode prescreen (`run_prescreen.py`), full harmonic DFPT (`run.py`), or SCF/NSCF/DOS (`run_property.py`).
+        - **Tier 2-3 (Partner Lab HPC, >10 atoms or anharmonic/correlated):** Automated starter handoff packs (`tier3_handoff.py`) for EPW anisotropic Eliashberg, `python-sscha` quantum ZPE, SCDFT, or finite-temperature AIMD.
+        - **Published materials only:** Never paste unpublished structures, private formulas, or embargoed coordinates here.
+        - **Mission:** No room-temperature superconductor is claimed as found. Any discovery from this project will go toward development and licensing dedicated to benefiting humanity through **humanitarian** and **physical-world (environmental)** funds. Donors are not paid and the lab takes no payments.
+  - type: dropdown
+    id: track
+    attributes:
+      label: Research track
+      options:
+        - Room-Temperature Superconductors (RT Lab)
+        - Rare-Earth-Free Wind & EV Magnets (Clean Magnets Pilot #2)
+        - Cobalt-Free & Solid-State Batteries
+        - Green Hydrogen & Carbon Capture (Climate Catalysts)
+        - Lead-Free Solar & Power Electronics (Clean Solar)
+    validations:
+      required: true
+  - type: dropdown
+    id: check_type
+    attributes:
+      label: What kind of verification support would help most?
+      options:
+        - Simulated powder XRD / Raman-IR fingerprint for phase identification
+        - PBE vs PBEsol convex-hull & precursor reaction-enthalpy check
+        - Stage-1 2-minute spin-polarized PDOS & Gamma/zone-boundary soft-mode prescreen
+        - Stage-2 Colab-feasible harmonic DFPT or property benchmark (<=10 atoms/cell)
+        - Stage-3 Partner HPC handoff (EPW / SSCHA quantum anharmonicity / AIMD)
+    validations:
+      required: true
+  - type: input
+    id: source
+    attributes:
+      label: Published paper DOI, arXiv ID, and public CIF / Materials Project / Alexandria ID
+      placeholder: "e.g., DOI 10.1038/s41586-026-11367-w or mp-xxxx / agmxxxxxxxxx"
+    validations:
+      required: true
+  - type: input
+    id: conditions
+    attributes:
+      label: Material formula, space group, pressure (bar or GPa), and precursor/substrate (if any)
+      placeholder: "e.g., Im-3m H3S at 200 GPa, or strained La3Ni2O7 on SrLaAlO4 at 1 bar"
+    validations:
+      required: true
+  - type: textarea
+    id: question
+    attributes:
+      label: Specific experimental or theoretical question to settle
+      placeholder: "What concrete discrepancy, peak assignment, stability boundary, or convergence check would settle your question?"
+    validations:
+      required: true
+  - type: dropdown
+    id: reviewed
+    attributes:
+      label: Checked by a person before filing
+      options:
+        - "Yes"
+        - "No"
+    validations:
+      required: true
+  - type: checkboxes
+    id: guardrails
+    attributes:
+      label: Open-science confirmation
+      options:
+        - label: This structure is already published (zero unpublished/private coordinates) and I understand outputs are open CC BY 4.0 computational models, not experimental measurements.
+          required: true
